@@ -523,3 +523,21 @@ func TestFlattenArrayOfMaps(t *testing.T) {
 		t.Errorf(`Expected "%s" but got "%s"`, extractedValue, c.Metrics[0].Data[newPath])
 	}
 }
+
+func TestFlattenMetadataSeparator(t *testing.T) {
+	for separator, want := range map[string]string{"": "a__b", ".": "a.b", "drop": "b"} {
+		metric := skogul.Metric{Metadata: map[string]interface{}{"a": map[string]interface{}{"b": 1}}}
+		c := skogul.Container{Metrics: []*skogul.Metric{&metric}}
+
+		meta := transformer.Metadata{
+			Flatten:          [][]string{{"a"}},
+			FlattenSeparator: separator,
+		}
+		if err := meta.Transform(&c); err != nil {
+			t.Error(err)
+		}
+		if c.Metrics[0].Metadata[want] != 1 {
+			t.Errorf(`Separator "%s": expected key "%s", but got %v`, separator, want, c.Metrics[0].Metadata)
+		}
+	}
+}
