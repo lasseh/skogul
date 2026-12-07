@@ -415,3 +415,15 @@ func TestInfluxDBLineParseEscapesAndEqualSigns(t *testing.T) {
 		}
 	}
 }
+
+// A field without a value used to end Skogul with a panic.
+func TestInfluxDBLineParseEmptyFieldValue(t *testing.T) {
+	container, err := parser.InfluxDB{}.Parse([]byte(`m,a=b x=`))
+	if err != nil {
+		t.Errorf("Failed to parse data as influx line protocol: %v", err)
+		return
+	}
+	if got := container.Metrics[0].Data["x"]; got != "" {
+		t.Errorf("Expected an empty string for x, got %v", got)
+	}
+}

@@ -214,6 +214,10 @@ func (line *InfluxDBLineProtocol) Metric() *skogul.Metric {
 }
 
 func parseFieldValue(value string) interface{} {
+	// Not valid line protocol, but the indexing below panics on it
+	if value == "" {
+		return value
+	}
 	// If the last char is an 'i' and the rest is numeric, this is an integer
 	if value[len(value)-1:] == "i" {
 		if i, err := strconv.ParseInt(value[0:len(value)-1], 0, 64); err == nil {
