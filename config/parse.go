@@ -33,6 +33,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 
 	"github.com/sirupsen/logrus"
@@ -699,12 +700,22 @@ func secondPass(c *Config) (*Config, error) {
 		}
 		deprecateCheck("sender", idx, s.Sender)
 	}
+	var statsReceivers []string
 	for idx, r := range c.Receivers {
 		confLog.WithField("receiver", idx).Debug("Verifying receiver configuration")
 		if err := verifyItem("receiver", idx, r.Receiver); err != nil {
 			return nil, err
 		}
 		deprecateCheck("receiver", idx, r.Receiver)
+		if _, ok := r.Receiver.(*receiver.Stats); ok {
+			statsReceivers = append(statsReceivers, idx)
+		}
+	}
+	// They all read the one stats channel, so each would get some of
+	// the stats and none of them all.
+	if len(statsReceivers) > 1 {
+		slices.Sort(statsReceivers)
+		return nil, fmt.Errorf("more than one stats receiver defined (%s), only one is allowed", strings.Join(statsReceivers, ", "))
 	}
 	for idx, e := range c.Encoders {
 		confLog.WithField("encoders", idx).Debug("Verifying encoder configuration")
