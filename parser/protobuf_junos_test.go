@@ -27,12 +27,14 @@ import (
 	"fmt"
 	"math"
 	"os"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/telenornms/skogul"
 	junos_protobuf_telemetry "github.com/telenornms/skogul/gen/junos/telemetry"
 	"github.com/telenornms/skogul/parser"
+	"google.golang.org/protobuf/encoding/protowire"
 	"google.golang.org/protobuf/proto"
 )
 
@@ -298,5 +300,32 @@ func TestParseJunosProtobufTelemetryStreamOpticsNegativeInf(t *testing.T) {
 	if err != nil {
 		t.Errorf("Expected parsing -Inf values to NOT return an error, ref issue #194 which should now be ... resolved.")
 		return
+	}
+}
+
+// A sensor that none of the bundled protos define, as in
+// telenornms/skogul#295: the error should say which extension the packet
+// carries.
+func TestParseJunosProtobufTelemetryStreamUnknownExtension(t *testing.T) {
+	eps := junos_protobuf_telemetry.EnterpriseSensors{}
+	juniperNetworksSensors := junos_protobuf_telemetry.JuniperNetworksSensors{}
+	unknown := protowire.AppendTag(nil, 109, protowire.BytesType)
+	unknown = protowire.AppendBytes(unknown, []byte("Chassis"))
+	juniperNetworksSensors.ProtoReflect().SetUnknown(unknown)
+	proto.SetExtension(&eps, junos_protobuf_telemetry.E_JuniperNetworks, &juniperNetworksSensors)
+	telemetry := generateJunosTelemetryStream("foo", &eps)
+
+	bytes, err := proto.Marshal(&telemetry)
+	if err != nil {
+		t.Fatalf("Failed to marshal protobuf message to bytes: %v", err)
+	}
+
+	protobufParser := parser.ProtoBuf{}
+	_, err = protobufParser.Parse(bytes)
+	if err == nil {
+		t.Fatalf("Expected an error for a packet with an extension we have no proto for")
+	}
+	if !strings.Contains(err.Error(), "109") {
+		t.Errorf("Expected the error to name extension 109, got: %v", err)
 	}
 }

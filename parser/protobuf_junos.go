@@ -27,10 +27,13 @@ import (
 	"encoding/json"
 	"fmt"
 	"math"
+	"strconv"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
 
+	"google.golang.org/protobuf/encoding/protowire"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/reflect/protoreflect"
 
@@ -197,6 +200,21 @@ func getMessageExtensions(msg protoreflect.Message) []proto.Message {
 	return exts
 }
 
+// unknownFields lists the field numbers in b, the bytes the decoder keeps
+// for fields that none of our protos define.
+func unknownFields(b []byte) []string {
+	var numbers []string
+	for len(b) > 0 {
+		number, _, n := protowire.ConsumeField(b)
+		if n < 0 {
+			break
+		}
+		numbers = append(numbers, strconv.Itoa(int(number)))
+		b = b[n:]
+	}
+	return numbers
+}
+
 /*
 createData creates a string-interface map of skogul.Metric type Data
 by first marshalling the protobuf message into json and then parsing
@@ -219,6 +237,9 @@ func (x *ProtoBuf) createData(telemetry *pb.TelemetryStream) (map[string]any, er
 	if len(exts) == 0 {
 		if x.Debug {
 			pbLog.Infof("no valid extensions found. enterprise extension: %v", enterpriseExtension)
+		}
+		if unknown := unknownFields(enterpriseExtension.ProtoReflect().GetUnknown()); len(unknown) > 0 {
+			return nil, fmt.Errorf("found no valid extensions: the packet carries extension %s, which no bundled proto defines", strings.Join(unknown, ", "))
 		}
 		return nil, fmt.Errorf("found no valid extensions")
 	}
