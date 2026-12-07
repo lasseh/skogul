@@ -26,6 +26,7 @@ package parser_test
 import (
 	"fmt"
 	"os"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -373,5 +374,56 @@ func TestInfluxDBLineParseEscapedQuouteInQuoutedString(t *testing.T) {
 	// one that should have been added in the parser
 	if isNowish > 100 {
 		t.Errorf("Expected container time to be reasonably close to timestamp generated in test, expected <=100 but got '%d'", isNowish)
+	}
+}
+
+// Escapes and equal signs in keys and values, ref telenornms/skogul#126.
+func TestInfluxDBLineParseEscapesAndEqualSigns(t *testing.T) {
+	tests := []struct {
+		line   string
+		tags   map[string]interface{}
+		fields map[string]interface{}
+	}{
+		{`measurement,foo\=bar=baz fooish=barish`, map[string]interface{}{"foo=bar": "baz"}, map[string]interface{}{"fooish": "barish"}},
+		{`m,a=b\=c x=1`, map[string]interface{}{"a": "b=c"}, map[string]interface{}{"x": 1.0}},
+		{`m,host=a\ b x=1`, map[string]interface{}{"host": "a b"}, map[string]interface{}{"x": 1.0}},
+		{`m,dc=x,host=a\ b x=1`, map[string]interface{}{"dc": "x", "host": "a b"}, map[string]interface{}{"x": 1.0}},
+		{`m,host=a\,b x=1`, map[string]interface{}{"host": "a,b"}, map[string]interface{}{"x": 1.0}},
+		{`m,a\=b=c,d=e x=1`, map[string]interface{}{"a=b": "c", "d": "e"}, map[string]interface{}{"x": 1.0}},
+		{`m,a=b x=1,y\=z=2,w=3`, map[string]interface{}{"a": "b"}, map[string]interface{}{"x": 1.0, "y=z": 2.0, "w": 3.0}},
+		{`m,a=b x=1,msg="a=b",w=3`, map[string]interface{}{"a": "b"}, map[string]interface{}{"x": 1.0, "msg": "a=b", "w": 3.0}},
+		{`m,a=b x=1,y\ z=2`, map[string]interface{}{"a": "b"}, map[string]interface{}{"x": 1.0, "y z": 2.0}},
+	}
+
+	for _, tt := range tests {
+		container, err := parser.InfluxDB{}.Parse([]byte(tt.line))
+		if err != nil {
+			t.Errorf("%s: failed to parse: %v", tt.line, err)
+			continue
+		}
+		if len(container.Metrics) != 1 {
+			t.Errorf("%s: expected 1 metric, got %d", tt.line, len(container.Metrics))
+			continue
+		}
+		// The parser adds the measurement name as a tag
+		tt.tags["measurement"] = strings.SplitN(tt.line, ",", 2)[0]
+		if !reflect.DeepEqual(container.Metrics[0].Metadata, tt.tags) {
+			t.Errorf("%s: expected tags %v, got %v", tt.line, tt.tags, container.Metrics[0].Metadata)
+		}
+		if !reflect.DeepEqual(container.Metrics[0].Data, tt.fields) {
+			t.Errorf("%s: expected fields %v, got %v", tt.line, tt.fields, container.Metrics[0].Data)
+		}
+	}
+}
+
+// A field without a value used to end Skogul with a panic.
+func TestInfluxDBLineParseEmptyFieldValue(t *testing.T) {
+	container, err := parser.InfluxDB{}.Parse([]byte(`m,a=b x=`))
+	if err != nil {
+		t.Errorf("Failed to parse data as influx line protocol: %v", err)
+		return
+	}
+	if got := container.Metrics[0].Data["x"]; got != "" {
+		t.Errorf("Expected an empty string for x, got %v", got)
 	}
 }
