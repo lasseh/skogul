@@ -82,6 +82,11 @@ func (x *ProtoBuf) Parse(b []byte) (*skogul.Container, error) {
 		atomic.AddUint64(&x.stats.ParseErrors, 1)
 		return nil, fmt.Errorf("initial parsing failed: %w", err)
 	}
+	// The timestamp is optional in the proto, so a packet can lack it.
+	if parsedProtoBuf.Timestamp == nil {
+		atomic.AddUint64(&x.stats.ParseErrors, 1)
+		return nil, fmt.Errorf("protobuf packet has no timestamp. SystemID: %v SensorName: %v", parsedProtoBuf.GetSystemId(), parsedProtoBuf.GetSensorName())
+	}
 
 	protobufTimestamp := time.Unix(int64(*parsedProtoBuf.Timestamp/1000), int64(*parsedProtoBuf.Timestamp%1000)*1000000)
 
