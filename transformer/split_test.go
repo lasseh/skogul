@@ -273,3 +273,78 @@ func TestTopDict(t *testing.T) {
 		t.Errorf(`Expected Metrics Data to contain key of val 124 but got '%#v'`, c.Metrics[test2].Data["in"])
 	}
 }
+
+// A metric with no dictionaries in it has nothing to split, and is passed
+// on once, not once for every value it has.
+func TestTopDict_nothingToSplit(t *testing.T) {
+	var c skogul.Container
+	testData := `
+	{
+		"metrics": [
+		{
+			"data": {
+				"in": 13,
+				"out": 15,
+				"name": "eth0"
+			}
+		}
+		]
+	}
+	`
+	if err := json.Unmarshal([]byte(testData), &c); err != nil {
+		t.Error(err)
+		return
+	}
+
+	split := transformer.DictSplit{
+		Field:        []string{},
+		MetadataName: "name",
+	}
+
+	if err := split.Transform(&c); err != nil {
+		t.Error(err)
+		return
+	}
+
+	if len(c.Metrics) != 1 {
+		t.Errorf(`Expected c.Metrics to be of len %d but got %d`, 1, len(c.Metrics))
+		return
+	}
+	if c.Metrics[0].Data["in"] != 13.0 {
+		t.Errorf(`Expected Metrics Data to contain key of val 13 but got '%#v'`, c.Metrics[0].Data["in"])
+	}
+}
+
+// The same for the array split: a list of plain values has nothing to
+// split.
+func TestSplit_nothingToSplit(t *testing.T) {
+	var c skogul.Container
+	testData := `
+	{
+		"metrics": [
+		{
+			"data": {
+				"data": [ 1, 2, 3 ]
+			}
+		}
+		]
+	}
+	`
+	if err := json.Unmarshal([]byte(testData), &c); err != nil {
+		t.Error(err)
+		return
+	}
+
+	split := transformer.Split{
+		Field: []string{"data"},
+	}
+
+	if err := split.Transform(&c); err != nil {
+		t.Error(err)
+		return
+	}
+
+	if len(c.Metrics) != 1 {
+		t.Errorf(`Expected c.Metrics to be of len %d but got %d`, 1, len(c.Metrics))
+	}
+}
