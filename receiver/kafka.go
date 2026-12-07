@@ -115,3 +115,11 @@ func (k *Kafka) Start() error {
 		}
 	}
 }
+
+// Verify verifies the configuration for the kafka receiver
+func (k *Kafka) Verify() error {
+	if k.Handler.Name == "" {
+		return skogul.MissingArgument("Handler")
+	}
+	return nil
+}

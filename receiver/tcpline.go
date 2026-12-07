@@ -91,3 +91,11 @@ func (tl *TCPLine) handleConnection(conn *net.TCPConn) {
 		return
 	}
 }
+
+// Verify verifies the configuration for the tcp receiver
+func (tl *TCPLine) Verify() error {
+	if tl.Handler.Name == "" {
+		return skogul.MissingArgument("Handler")
+	}
+	return nil
+}

@@ -209,3 +209,43 @@ func (lf *LineFileAdvanced) Start() error {
 		}
 	}
 }
+
+// Verify verifies the configuration for the fifo receiver
+func (lf *LineFile) Verify() error {
+	if lf.Handler.Name == "" {
+		return skogul.MissingArgument("Handler")
+	}
+	return nil
+}
+
+// Verify verifies the configuration for the file receiver
+func (s *File) Verify() error {
+	if s.Handler.Name == "" {
+		return skogul.MissingArgument("Handler")
+	}
+	return nil
+}
+
+// Verify verifies the configuration for the stdin receiver
+func (s *Stdin) Verify() error {
+	if s.Handler.Name == "" {
+		return skogul.MissingArgument("Handler")
+	}
+	return nil
+}
+
+// Verify verifies the configuration for the wholefile receiver
+func (wf *WholeFile) Verify() error {
+	if wf.Handler.Name == "" {
+		return skogul.MissingArgument("Handler")
+	}
+	return nil
+}
+
+// Verify verifies the configuration for the fileadvanced receiver
+func (lf *LineFileAdvanced) Verify() error {
+	if lf.Handler.Name == "" {
+		return skogul.MissingArgument("Handler")
+	}
+	return nil
+}
