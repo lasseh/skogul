@@ -83,16 +83,22 @@ func (split *Split) splitMetricsByObjectKey(metrics *[]*skogul.Metric) ([]*skogu
 			return nil, fmt.Errorf("failed to cast '%v' to string/interface map on '%s'", origMetrics[mi].Data, split.Field[0])
 		}
 
+		kept := false
 		for idx, obj := range metrics {
 			// Create a new metrics object as a copy of the original one, then reassign the data field
 			metricsData, ok := obj.(map[string]interface{})
 
 			if !ok {
-				if !split.Fail {
-					newMetrics = append(newMetrics, origMetrics[mi])
-					continue
+				if split.Fail {
+					return nil, fmt.Errorf("failed to cast '%v' to string/interface map", obj)
 				}
-				return nil, fmt.Errorf("failed to cast '%v' to string/interface map", obj)
+				// Nothing to split in this value. Keep the metric as it
+				// came, once, however many such values it has.
+				if !kept {
+					newMetrics = append(newMetrics, origMetrics[mi])
+					kept = true
+				}
+				continue
 			}
 
 			newMetric := *origMetrics[mi]
@@ -158,16 +164,22 @@ func (split *DictSplit) splitMetricsByObjectKey(metrics *[]*skogul.Metric) ([]*s
 			metrics = origMetrics[mi].Data
 		}
 
+		kept := false
 		for idx, obj := range metrics {
 			// Create a new metrics object as a copy of the original one, then reassign the data field
 			metricsData, ok := obj.(map[string]interface{})
 
 			if !ok {
-				if !split.Fail {
-					newMetrics = append(newMetrics, origMetrics[mi])
-					continue
+				if split.Fail {
+					return nil, fmt.Errorf("failed to cast '%v' to string/interface map", obj)
 				}
-				return nil, fmt.Errorf("failed to cast '%v' to string/interface map", obj)
+				// Nothing to split in this value. Keep the metric as it
+				// came, once, however many such values it has.
+				if !kept {
+					newMetrics = append(newMetrics, origMetrics[mi])
+					kept = true
+				}
+				continue
 			}
 
 			newMetric := *origMetrics[mi]
