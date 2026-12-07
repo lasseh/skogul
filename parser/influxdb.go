@@ -155,17 +155,20 @@ func (line *InfluxDBLineProtocol) ParseLine(s string) error {
 		canContinue := tagScanner.Scan()
 
 		tag := strings.Trim(tagScanner.Text(), "\u0000")
-		tagValue := strings.SplitN(tag, "=", 2)
+		key, value, ok := splitInfluxKeyValue(tag)
 
-		if len(tagValue) != 2 {
+		if !ok {
 			break
 		}
 
-		line.tags[tagValue[0]] = tagValue[1]
+		line.tags[key] = value
 
 		if !canContinue {
 			break
 		}
+	}
+	if err := tagScanner.Err(); err != nil {
+		return fmt.Errorf("failed to scan the tags: %w", err)
 	}
 
 	line.fields = make(map[string]interface{})
@@ -178,17 +181,20 @@ func (line *InfluxDBLineProtocol) ParseLine(s string) error {
 		a := fieldScanner.Text()
 
 		field := strings.Trim(a, "\u0000")
-		fieldValue := strings.Split(field, "=")
+		key, value, ok := splitInfluxKeyValue(field)
 
-		if len(fieldValue) != 2 {
+		if !ok {
 			break
 		}
 
-		line.fields[fieldValue[0]] = parseFieldValue(fieldValue[1])
+		line.fields[key] = parseFieldValue(value)
 
 		if !canContinue {
 			break
 		}
+	}
+	if err := fieldScanner.Err(); err != nil {
+		return fmt.Errorf("failed to scan the fields: %w", err)
 	}
 
 	return nil
@@ -260,9 +266,10 @@ func splitSections(data []byte, atEOF bool) (advance int, token []byte, err erro
 
 // splitInfluxKeyValuePairs splits a section (tag key=value pairs or field key=value pairs)
 // into key=value pairs, honoring escape rules as per the influx line protocol.
-// A key=value pair is split on a non-escaped comma.
+// A key=value pair is split on a non-escaped comma. The escape characters are
+// kept, since splitInfluxKeyValue needs them to find the right equal sign.
 func splitInfluxKeyValuePairs(data []byte, atEOF bool) (advance int, token []byte, err error) {
-	fieldWidth, newData := influxLineParser(data, ',', true)
+	fieldWidth, newData := influxLineParser(data, ',', false)
 
 	returnChars := len(newData)
 
@@ -273,6 +280,20 @@ func splitInfluxKeyValuePairs(data []byte, atEOF bool) (advance int, token []byt
 
 	// Skip the trailing comma between each key=value pair, but still advance counter
 	return fieldWidth, newData[:returnChars], nil
+}
+
+// splitInfluxKeyValue splits a key=value pair at the first equal sign that is
+// neither escaped nor inside quotes, and then removes the escape characters
+// from the key and the value.
+func splitInfluxKeyValue(pair string) (key string, value string, ok bool) {
+	width, rawKey := influxLineParser([]byte(pair), '=', false)
+	if width > len(pair) {
+		return "", "", false
+	}
+	// -1 is never a character, so these two only remove the escapes
+	_, k := influxLineParser(rawKey, -1, true)
+	_, v := influxLineParser([]byte(pair[width:]), -1, true)
+	return string(k), string(v), true
 }
 
 // influxLineParser parses part of an influxdb line protocol line and tells the
