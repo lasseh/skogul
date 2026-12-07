@@ -58,7 +58,7 @@ type File struct {
 	ok      bool
 	once    sync.Once
 	f       *os.File
-	c       chan []byte
+	mu      sync.Mutex // guards f and ok
 	sighup  chan os.Signal
 }
 
@@ -109,63 +109,60 @@ func (f *File) init() {
 	// Listening to a channel is blocking so we have
 	// to start the channel listening in a goroutine
 	// so that init() doesn't block.
-	f.c = make(chan []byte, 50)
 	go f.startChan()
 
 	f.ok = true
 }
 
 func (f *File) startChan() {
-	fileLog.Trace("Starting file writer routine")
+	fileLog.Trace("Starting file reopen routine")
 	defer f.f.Close()
 
 	signal.Notify(f.sighup, syscall.SIGHUP)
-	for {
-		select {
-		case b := <-f.c:
-			written, err := f.f.Write(append(b, newLineChar))
-			if err != nil {
-				f.ok = false
-				fileLog.WithField("path", f.File).WithError(err).Errorf("Failed to write to file. Wrote %d of %d bytes", written, len(b))
-			}
-			f.f.Sync()
-		case <-f.sighup: // Hung up
-			var file *os.File
-			var err error
+	for range f.sighup { // Hung up
+		var file *os.File
+		var err error
 
-			if f.Append {
-				if finfo, statErr := os.Stat(f.File); !os.IsNotExist(statErr) && f.Append {
-					fileLog.WithField("path", f.File).Trace("File exists, let's open it for writing")
-					file, err = os.OpenFile(f.File, os.O_APPEND|os.O_WRONLY, finfo.Mode())
-				}
-			} else {
-				file, err = os.Create(f.File)
+		f.mu.Lock()
+		if f.Append {
+			if finfo, statErr := os.Stat(f.File); !os.IsNotExist(statErr) && f.Append {
+				fileLog.WithField("path", f.File).Trace("File exists, let's open it for writing")
+				file, err = os.OpenFile(f.File, os.O_APPEND|os.O_WRONLY, finfo.Mode())
 			}
-
-			if err != nil {
-				f.ok = false
-				// Prevent handle leak
-				f.f.Close()
-				file.Close()
-				fileLog.WithField("path", file).WithError(err).Errorf("Error with file")
-				continue
-			}
-			// Prevent handle leak
-			// f.f is poiting to the previous file.
-			f.f.Close()
-
-			// Override file handler
-			f.f = file
-			f.ok = true
+		} else {
+			file, err = os.Create(f.File)
 		}
+
+		if err != nil {
+			f.ok = false
+			// Prevent handle leak
+			f.f.Close()
+			file.Close()
+			fileLog.WithField("path", file).WithError(err).Errorf("Error with file")
+			f.mu.Unlock()
+			continue
+		}
+		// Prevent handle leak
+		// f.f is poiting to the previous file.
+		f.f.Close()
+
+		// Override file handler
+		f.f = file
+		f.ok = true
+		f.mu.Unlock()
 	}
 }
 
-// Send receives a skogul container and writes it to file.
+// Send receives a skogul container and writes it to file. The container
+// is on its way to disk when Send returns: there is no queue that is lost
+// when Skogul exits.
 func (f *File) Send(c *skogul.Container) error {
 	f.once.Do(func() {
 		f.init()
 	})
+
+	f.mu.Lock()
+	defer f.mu.Unlock()
 
 	if !f.ok {
 		return fmt.Errorf("failed to initialize file sender, or an error occurred in runtime")
@@ -176,7 +173,13 @@ func (f *File) Send(c *skogul.Container) error {
 		return fmt.Errorf("file sender unable to encode: %w", err)
 	}
 
-	f.c <- b
+	written, err := f.f.Write(append(b, newLineChar))
+	if err != nil {
+		f.ok = false
+		return fmt.Errorf("file sender failed to write to %s, wrote %d of %d bytes: %w", f.File, written, len(b), err)
+	}
+	// No error check: a FIFO can't be synced.
+	f.f.Sync()
 
 	return nil
 }

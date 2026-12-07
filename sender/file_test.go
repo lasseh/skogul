@@ -24,6 +24,7 @@
 package sender_test
 
 import (
+	"bytes"
 	"os"
 	"path"
 	"syscall"
@@ -145,5 +146,27 @@ func TestAppendToFile(t *testing.T) {
 	if len(b) > 0 {
 		t.Log("Ok, sender has received SIGHUP and appended file.")
 		return
+	}
+}
+
+// Everything sent must be in the file when the last Send has returned.
+// It used to sit in a queue of 50, which was lost when Skogul exited.
+func TestFileWrittenWhenSendReturns(t *testing.T) {
+	path := path.Join(t.TempDir(), "skogul-file-sender-no-queue.txt")
+	sender := &sender.File{File: path}
+
+	c := createContainer()
+	for i := 0; i < 200; i++ {
+		if err := sender.Send(c); err != nil {
+			t.Fatalf("Send failed: %v", err)
+		}
+	}
+
+	b, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if lines := bytes.Count(b, []byte("\n")); lines != 200 {
+		t.Errorf("Expected 200 lines in the file after 200 Sends, got %d", lines)
 	}
 }
