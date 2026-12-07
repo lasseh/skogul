@@ -51,9 +51,9 @@ func (s *Stats) StartC(ctx context.Context) error {
 		s.ChanSize = stats.DefaultChanSize
 	}
 
-	// XXX: we shouldn't allow multiple stats receivers instantiated probably
-	// because they'll just steal the stats from each other.
-	// or we'll have to direct stats to a specific stats instance.
+	// The config refuses more than one stats receiver, because they'll
+	// just steal the stats from each other. Lifting that means directing
+	// stats to a specific stats instance.
 
 	s.ch = make(chan *skogul.Metric, s.ChanSize)
 

@@ -1,0 +1,18 @@
+{
+	"receivers": {
+		"stats1": {
+			"type": "stats",
+			"handler": "dummy"
+		},
+		"stats2": {
+			"type": "stats",
+			"handler": "dummy"
+		}
+	},
+	"handlers": {
+		"dummy": {
+			"parser": "skogul",
+			"sender": "null"
+		}
+	}
+}
