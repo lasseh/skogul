@@ -99,6 +99,9 @@ func (handler *MQTT) Start() error {
 
 // Verify makes sure required configuration options are set
 func (handler *MQTT) Verify() error {
+	if handler.Handler == nil || handler.Handler.Name == "" {
+		return skogul.MissingArgument("Handler")
+	}
 	if handler.Broker == "" {
 		return skogul.MissingArgument("Broker")
 	}

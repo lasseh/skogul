@@ -1,0 +1,7 @@
+{
+	"receivers": {
+		"nohandler": {
+			"type": "fifo"
+		}
+	}
+}

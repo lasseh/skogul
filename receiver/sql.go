@@ -224,6 +224,8 @@ func (s *SQL) Verify() error {
 		return skogul.MissingArgument("Driver")
 	case s.Driver != "mysql" && s.Driver != "postgres":
 		return fmt.Errorf("unsupported database driver %s - must be 'mysql' or 'postgres'", s.Driver)
+	case s.Handler.Name == "":
+		return skogul.MissingArgument("Handler")
 	}
 	return (&sqlutil.TLSConfig{
 		CAFile:   s.CAFile,

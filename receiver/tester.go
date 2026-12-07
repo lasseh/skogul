@@ -95,3 +95,11 @@ func (tst *Tester) run() {
 		time.Sleep(tst.Delay.Duration)
 	}
 }
+
+// Verify verifies the configuration for the test receiver
+func (tst *Tester) Verify() error {
+	if tst.Handler.Name == "" {
+		return skogul.MissingArgument("Handler")
+	}
+	return nil
+}

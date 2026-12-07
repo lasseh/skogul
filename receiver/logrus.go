@@ -144,3 +144,11 @@ func (hook *LogrusSkogulHook) Fire(entry *logrus.Entry) error {
 func (hook *LogrusSkogulHook) Levels() []logrus.Level {
 	return logrus.AllLevels
 }
+
+// Verify verifies the configuration for the logrus receiver
+func (lg *LogrusLog) Verify() error {
+	if lg.Handler.Name == "" {
+		return skogul.MissingArgument("Handler")
+	}
+	return nil
+}

@@ -1,0 +1,10 @@
+{
+	"receivers": {
+		"nohandler": {
+			"type": "sql",
+			"driver": "postgres",
+			"connstr": "host=localhost",
+			"query": "SELECT 1"
+		}
+	}
+}

@@ -1,0 +1,9 @@
+{
+	"receivers": {
+		"nohandler": {
+			"type": "mqtt",
+			"broker": "tcp://localhost:1883",
+			"topics": ["skogul"]
+		}
+	}
+}
