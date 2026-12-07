@@ -49,7 +49,7 @@ type Metadata struct {
 	Remove           []string               `doc:"Remove these metadata fields."`
 	Ban              []string               `doc:"Fail if any of these fields are present"`
 	Flatten          [][]string             `doc:"Flatten nested structures down to the root level"`
-	FlattenSeparator string                 `doc:"Custom separator to use for flattening. Use 'drop' to drop intermediate keys. This will overwrite existing keys with the same name."`
+	FlattenSeparator string                 `doc:"Custom separator to use for flattening. Default is '__'. Use 'drop' to drop intermediate keys. This will overwrite existing keys with the same name."`
 	Rename           []SourceDestination    `doc:"Rename a metadatafield." example:"[{\"source\": \"some_long_variable\", \"destination\": \"var\"}]" `
 	KeepOriginal     bool
 }
@@ -69,6 +69,10 @@ type Metadata struct {
 // (Happened when Svipul embedded the original Order structure in the
 // metadata).
 func (meta *Metadata) Transform(c *skogul.Container) error {
+	// Same default as the data transformer
+	if meta.FlattenSeparator == "" {
+		meta.FlattenSeparator = "__"
+	}
 	for mi := range c.Metrics {
 		for key, value := range meta.Set {
 			if c.Metrics[mi].Metadata == nil {
@@ -234,7 +238,7 @@ type Data struct {
 	Set              map[string]interface{} `doc:"Set data fields to specific values."`
 	Require          []string               `doc:"Require the pressence of these data fields."`
 	Flatten          [][]string             `doc:"Flatten nested structures down to the root level"`
-	FlattenSeparator string                 `doc:"Custom separator to use for flattening. Use 'drop' to drop intermediate keys. This will overwrite existing keys with the same name."`
+	FlattenSeparator string                 `doc:"Custom separator to use for flattening. Default is '__'. Use 'drop' to drop intermediate keys. This will overwrite existing keys with the same name."`
 	Remove           []string               `doc:"Remove these data fields."`
 	Ban              []string               `doc:"Fail if any of these data fields are present"`
 	Rename           []SourceDestination    `doc:"Rename a datafield." example:"[{\"source\": \"some_long_variable\", \"destination\": \"var\"}]" `
