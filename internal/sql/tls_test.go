@@ -26,6 +26,7 @@ package sql
 import (
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestHasMySQLTLSParam(t *testing.T) {
@@ -148,6 +149,28 @@ func TestAppendPostgresParam(t *testing.T) {
 				if !strings.Contains(result, substr) {
 					t.Errorf("appendPostgresParam result %q missing expected substring %q", result, substr)
 				}
+			}
+		})
+	}
+}
+
+func TestSetupPostgresConnectTimeout(t *testing.T) {
+	tests := []struct {
+		name    string
+		connStr string
+		timeout time.Duration
+		want    string
+	}{
+		{"dsn format", "host=localhost", 20 * time.Second, "host=localhost connect_timeout='20'"},
+		{"url format", "postgres://localhost/db", 20 * time.Second, "postgres://localhost/db?connect_timeout=20"},
+		{"rounds up", "host=localhost", 1500 * time.Millisecond, "host=localhost connect_timeout='2'"},
+		{"already set", "host=localhost connect_timeout=5", 20 * time.Second, "host=localhost connect_timeout=5"},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := SetupPostgresConnectTimeout(tt.connStr, tt.timeout); got != tt.want {
+				t.Errorf("SetupPostgresConnectTimeout(%q, %v) = %q, want %q", tt.connStr, tt.timeout, got, tt.want)
 			}
 		})
 	}

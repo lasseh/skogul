@@ -51,6 +51,7 @@ package sender_test
 
 import (
 	"fmt"
+	"net"
 	"testing"
 	"time"
 
@@ -209,5 +210,42 @@ func TestSQL_postgres_json(t *testing.T) {
 	container := getValidContainer()
 	if err := s.Send(container); err != nil {
 		t.Errorf("Failed to send to postgres: %v", err)
+	}
+}
+
+// A database that accepts the connection and says nothing used to hold
+// Send, and with it the caller, for ever.
+func TestSQL_timeout(t *testing.T) {
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatalf("Failed to listen: %v", err)
+	}
+	defer ln.Close()
+	go func() {
+		for {
+			conn, err := ln.Accept()
+			if err != nil {
+				return
+			}
+			defer conn.Close()
+		}
+	}()
+	port := ln.Addr().(*net.TCPAddr).Port
+
+	for driver, connstr := range map[string]string{
+		"mysql":    fmt.Sprintf("x:y@tcp(127.0.0.1:%d)/skogul", port),
+		"postgres": fmt.Sprintf("host=127.0.0.1 port=%d user=x dbname=skogul sslmode=disable", port),
+	} {
+		s := sqlSender(t, fmt.Sprintf(`"driver":"%s","connstr":"%s","timeout":"1s","query":"INSERT INTO test VALUES(${timestamp},${metadata.src},${name},${data});"`, driver, connstr))
+		done := make(chan error, 1)
+		go func() { done <- s.Send(getValidContainer()) }()
+		select {
+		case err := <-done:
+			if err == nil {
+				t.Errorf("%s: SQL.Send succeeded against a database that says nothing", driver)
+			}
+		case <-time.After(5 * time.Second):
+			t.Errorf("%s: SQL.Send still waiting after 5s with a timeout of 1s", driver)
+		}
 	}
 }

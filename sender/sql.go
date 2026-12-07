@@ -25,12 +25,14 @@
 package sender
 
 import (
+	"context"
 	"database/sql"
 	"encoding/json"
 	"fmt"
 	"os"
 	"strings"
 	"sync"
+	"time"
 
 	_ "github.com/go-sql-driver/mysql" // Imported for side effect/mysql support
 	_ "github.com/lib/pq"
@@ -68,13 +70,14 @@ to foo("INSERT INTO foo VALUES(?,?,?)", timestamp, foo, someData), so they
 will be sensibly escaped.
 */
 type SQL struct {
-	ConnStr  string `doc:"Connection string to use for database. Slight variations between database engines. For MySQL typically user:password@host/database." example:"mysql: 'root:lol@/mydb' postgres: 'user=pqgotest dbname=pqgotest sslmode=verify-full'"`
-	Query    string `doc:"Query run for each metric. The following expansions are made:\n\n${timestamp} is expanded to the actual metric timestamp.\n\n${metadata.KEY} will be expanded to the metadata with key name \"KEY\".\n\n${data.KEY} will be expanded to data[foo].\n\n${json.metadata} will be expanded to a json representation of all metadata.\n\n${json.data} will be expanded to a json representation of all data.\n\nFinally, ${KEY} is a shorthand for ${data.KEY}. Both methods are provided, to allow referencing data fields named \"metadata.\". E.g.: ${data.metadata.x} will match data[\"metadata.x\"], while ${metadata.x} will match metadata[\"x\"]." example:"INSERT INTO test VALUES(${timestamp},${hei},${metadata.key1})"`
-	Driver   string `doc:"Database driver/system. Currently supported: mysql and postgres."`
-	CAFile   string `doc:"Path to CA certificate file for server verification. Leave empty to use system defaults. For PostgreSQL, this automatically sets sslmode=verify-full."`
-	CertFile string `doc:"Path to client certificate file for TLS client authentication. Must be used with either CAFile (for server verification) or Insecure: true."`
-	KeyFile  string `doc:"Path to client private key file for TLS client authentication."`
-	Insecure bool   `doc:"Skip TLS certificate verification (insecure, use for testing only). For PostgreSQL, this sets sslmode=require."`
+	ConnStr  string          `doc:"Connection string to use for database. Slight variations between database engines. For MySQL typically user:password@host/database." example:"mysql: 'root:lol@/mydb' postgres: 'user=pqgotest dbname=pqgotest sslmode=verify-full'"`
+	Query    string          `doc:"Query run for each metric. The following expansions are made:\n\n${timestamp} is expanded to the actual metric timestamp.\n\n${metadata.KEY} will be expanded to the metadata with key name \"KEY\".\n\n${data.KEY} will be expanded to data[foo].\n\n${json.metadata} will be expanded to a json representation of all metadata.\n\n${json.data} will be expanded to a json representation of all data.\n\nFinally, ${KEY} is a shorthand for ${data.KEY}. Both methods are provided, to allow referencing data fields named \"metadata.\". E.g.: ${data.metadata.x} will match data[\"metadata.x\"], while ${metadata.x} will match metadata[\"x\"]." example:"INSERT INTO test VALUES(${timestamp},${hei},${metadata.key1})"`
+	Driver   string          `doc:"Database driver/system. Currently supported: mysql and postgres."`
+	CAFile   string          `doc:"Path to CA certificate file for server verification. Leave empty to use system defaults. For PostgreSQL, this automatically sets sslmode=verify-full."`
+	CertFile string          `doc:"Path to client certificate file for TLS client authentication. Must be used with either CAFile (for server verification) or Insecure: true."`
+	KeyFile  string          `doc:"Path to client private key file for TLS client authentication."`
+	Insecure bool            `doc:"Skip TLS certificate verification (insecure, use for testing only). For PostgreSQL, this sets sslmode=require."`
+	Timeout  skogul.Duration `doc:"Time limit for writing one container, including connecting. Default is 20s. For PostgreSQL it is also set as connect_timeout, unless the connection string has one. A PostgreSQL server that connects and then stops answering is not covered."`
 	initErr  error
 	q        string
 	list     []dbElement
@@ -122,6 +125,9 @@ func (sq *SQL) prep() {
 }
 
 func (sq *SQL) init() {
+	if sq.Timeout.Duration == 0 {
+		sq.Timeout.Duration = 20 * time.Second
+	}
 	connStr := sq.ConnStr
 	tlsCfg := &sqlutil.TLSConfig{
 		CAFile:   sq.CAFile,
@@ -135,6 +141,7 @@ func (sq *SQL) init() {
 		connStr, sq.initErr = sqlutil.SetupMySQLTLS(connStr, tlsCfg)
 	case "postgres":
 		connStr, sq.initErr = sqlutil.SetupPostgresTLS(connStr, tlsCfg)
+		connStr = sqlutil.SetupPostgresConnectTimeout(connStr, sq.Timeout.Duration)
 	}
 	if sq.initErr != nil {
 		return
@@ -148,7 +155,7 @@ func (sq *SQL) init() {
 	sq.prep()
 }
 
-func (sq *SQL) exec(stmt *sql.Stmt, m *skogul.Metric) error {
+func (sq *SQL) exec(ctx context.Context, stmt *sql.Stmt, m *skogul.Metric) error {
 	var vals []any
 	for _, e := range sq.list {
 		switch e.family {
@@ -172,7 +179,7 @@ func (sq *SQL) exec(stmt *sql.Stmt, m *skogul.Metric) error {
 			vals = append(vals, data)
 		}
 	}
-	_, err := stmt.Exec(vals...)
+	_, err := stmt.ExecContext(ctx, vals...)
 	return err
 }
 
@@ -187,7 +194,9 @@ func (sq *SQL) Send(c *skogul.Container) error {
 	if sq.initErr != nil {
 		return fmt.Errorf("database initialization failed: %w", sq.initErr)
 	}
-	txn, err := sq.db.Begin()
+	ctx, cancel := context.WithTimeout(context.Background(), sq.Timeout.Duration)
+	defer cancel()
+	txn, err := sq.db.BeginTx(ctx, nil)
 	if err != nil {
 		return fmt.Errorf("beginning database transaction failed: %w", err)
 	}
@@ -197,13 +206,13 @@ func (sq *SQL) Send(c *skogul.Container) error {
 		}
 	}()
 
-	stmt, err := txn.Prepare(sq.q)
+	stmt, err := txn.PrepareContext(ctx, sq.q)
 	if err != nil {
 		return err
 	}
 
 	for _, m := range c.Metrics {
-		if err = sq.exec(stmt, m); err != nil {
+		if err = sq.exec(ctx, stmt, m); err != nil {
 			return err
 		}
 	}
