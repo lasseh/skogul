@@ -65,3 +65,37 @@ func TestCounter(t *testing.T) {
 		t.Errorf("Correct stats not received")
 	}
 }
+
+// blockSender never returns from Send until the test is over.
+type blockSender struct {
+	done chan struct{}
+}
+
+func (b *blockSender) Send(c *skogul.Container) error {
+	<-b.done
+	return nil
+}
+
+// A stats handler that never answers must not stop the data being
+// counted.
+func TestCounter_stuckStats(t *testing.T) {
+	stuck := &blockSender{done: make(chan struct{})}
+	defer close(stuck.done)
+
+	h := skogul.Handler{Sender: stuck}
+	h.SetParser(parser.SkogulJSON{})
+	cnt := sender.Counter{Next: skogul.SenderRef{S: &sender.Null{}}, Stats: skogul.HandlerRef{H: &h}, Period: skogul.Duration{Duration: time.Nanosecond}}
+
+	done := make(chan struct{})
+	go func() {
+		for i := 0; i < 300; i++ {
+			cnt.Send(&validContainer)
+		}
+		close(done)
+	}()
+	select {
+	case <-done:
+	case <-time.After(5 * time.Second):
+		t.Errorf("Counter.Send is held up by a stats handler that doesn't answer")
+	}
+}

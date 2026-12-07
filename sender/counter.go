@@ -39,6 +39,9 @@ it. The stats are sent on to the Stats-sender every Period.
 To avoid locks and support multiple go routines using the same counter,
 stats are sent over a channel to a separate goroutine that does the
 actual aggregation and calculation.
+
+Counting never holds up the data: while the Stats-handler doesn't keep
+up, counts are dropped, and the totals are too low for that period.
 */
 type Counter struct {
 	Next   skogul.SenderRef  `doc:"Reference to the next sender in the chain"`
@@ -84,7 +87,10 @@ func (co *Counter) Send(c *skogul.Container) error {
 	}
 	x := time.Now()
 	tmpc.ts = &x
-	co.ch <- tmpc
+	select {
+	case co.ch <- tmpc:
+	default:
+	}
 	return co.Next.S.Send(c)
 }
 
