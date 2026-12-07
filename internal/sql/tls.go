@@ -29,9 +29,12 @@ import (
 	"crypto/tls"
 	"crypto/x509"
 	"fmt"
+	"math"
 	"net/url"
+	"strconv"
 	"strings"
 	"sync/atomic"
+	"time"
 
 	"github.com/go-sql-driver/mysql"
 	"github.com/lib/pq"
@@ -86,6 +89,17 @@ func appendPostgresParam(connStr, key, value string) string {
 		return connStr + sep + key + "=" + url.QueryEscape(value)
 	}
 	return connStr + " " + key + "=" + pq.QuoteLiteral(value)
+}
+
+// SetupPostgresConnectTimeout adds connect_timeout to a PostgreSQL
+// connection string that has none, in whole seconds rounded up. lib/pq
+// does not look at a context while it waits for the server to answer the
+// handshake, so this is what ends that wait.
+func SetupPostgresConnectTimeout(connStr string, timeout time.Duration) string {
+	if strings.Contains(connStr, "connect_timeout=") {
+		return connStr
+	}
+	return appendPostgresParam(connStr, "connect_timeout", strconv.Itoa(int(math.Ceil(timeout.Seconds()))))
 }
 
 // SetupMySQLTLS configures TLS for MySQL connections.
