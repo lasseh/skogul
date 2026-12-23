@@ -25,6 +25,7 @@ package sender
 import (
 	"context"
 	"fmt"
+	"net/url"
 	"sync"
 	"time"
 
@@ -72,9 +73,15 @@ func (r *Rabbitmq) init() {
 // queue. On success r.conn and r.channel are set. Callers must hold the
 // write lock.
 func (r *Rabbitmq) connect() error {
+	address := url.URL{
+		Scheme: "amqp",
+		User:   url.UserPassword(r.Username.Expose(), r.Password.Expose()),
+		Host:   r.Host + ":" + r.Port,
+		Path:   "/",
+	}
 	timeout := time.Duration(r.Timeout) * time.Second
 	conn, err := amqp.DialConfig(
-		fmt.Sprintf("amqp://%s:%s@%s:%s/", r.Username.Expose(), r.Password.Expose(), r.Host, r.Port),
+		address.String(),
 		amqp.Config{
 			// Bounds both the TCP connect and the AMQP
 			// handshake. Without it the library's own 30s

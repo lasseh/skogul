@@ -24,7 +24,7 @@
 package receiver
 
 import (
-	"fmt"
+	"net/url"
 
 	amqp "github.com/rabbitmq/amqp091-go"
 	"github.com/telenornms/skogul"
@@ -48,7 +48,13 @@ func (r *Rabbitmq) Start() error {
 		r.Host = "localhost"
 	}
 
-	conn, err := amqp.Dial(fmt.Sprintf("amqp://%s:%s@%s:%s/", r.Username.Expose(), r.Password.Expose(), r.Host, r.Port))
+	address := url.URL{
+		Scheme: "amqp",
+		User:   url.UserPassword(r.Username.Expose(), r.Password.Expose()),
+		Host:   r.Host + ":" + r.Port,
+		Path:   "/",
+	}
+	conn, err := amqp.Dial(address.String())
 	if err != nil {
 		return err
 	}
