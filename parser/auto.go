@@ -112,7 +112,7 @@ func init() {
 		Name:     "prometheus",
 		Aliases:  []string{},
 		Alloc:    func() interface{} { return &Prometheus{} },
-		Help:     "Parse a prometheus formatted document into a skogul container, one metric per line.",
+		Help:     "Parse a prometheus formatted document into a skogul container, one metric per line, with the labels as metadata. Lines with NaN or an infinite value are skipped.",
 		AutoMake: true,
 	})
 	Auto.Add(skogul.Module{

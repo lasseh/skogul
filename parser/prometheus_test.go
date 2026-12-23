@@ -24,8 +24,12 @@
 package parser_test
 
 import (
+	"encoding/json"
+	"fmt"
+	"maps"
 	"os"
 	"testing"
+	"time"
 
 	"github.com/telenornms/skogul"
 	"github.com/telenornms/skogul/parser"
@@ -123,5 +127,69 @@ func TestPrometheus(t *testing.T) {
 		t.Logf("container: %s", container.Describe())
 		t.Logf("Length of the container Metrics data are not correct %v, %v, %v", len(container.Metrics[0].Data), len(container.Metrics[1].Data), len(container.Metrics[2].Data))
 		t.FailNow()
+	}
+}
+
+// What an ordinary exporter sends: types, and more than one line of each.
+func TestPrometheus_types(t *testing.T) {
+	container, err := parser.Prometheus{}.Parse([]byte(`# HELP reqs_total Requests.
+# TYPE reqs_total counter
+reqs_total{code="200"} 5 1000
+reqs_total{code="500"} 6 2000
+# TYPE temp gauge
+temp -1.5
+# TYPE took histogram
+took_bucket{le="0.1"} 1
+took_bucket{le="+Inf"} 3
+took_sum 4.5
+took_count 3
+# TYPE gc summary
+gc{quantile="0.5"} NaN
+gc{quantile="1"} 0.25
+gc_sum 7
+gc_count 8
+# TYPE max gauge
+max +Inf
+other 9
+other_bucket{le="1"} 10
+`))
+	if err != nil {
+		t.Fatalf("failed to parse: %v", err)
+	}
+	want := map[string]float64{
+		"reqs_total map[code:200]": 5,
+		"reqs_total map[code:500]": 6,
+		"temp map[]":               -1.5,
+		"took_bucket map[le:0.1]":  1,
+		"took_bucket map[le:+Inf]": 3,
+		"took_sum map[]":           4.5,
+		"took_count map[]":         3,
+		"gc map[quantile:1]":       0.25,
+		"gc_sum map[]":             7,
+		"gc_count map[]":           8,
+		"other map[]":              9,
+		"other_bucket map[le:1]":   10,
+	}
+	times := map[string]int64{"reqs_total map[code:200]": 1000, "reqs_total map[code:500]": 2000}
+	got := make(map[string]float64)
+	for _, m := range container.Metrics {
+		for name, value := range m.Data {
+			key := fmt.Sprint(name, " ", m.Metadata)
+			got[key], _ = value.(float64)
+			if ms, ok := times[key]; ok && m.Time.UnixMilli() != ms {
+				t.Errorf("%s has the time %v, want %d ms", key, m.Time, ms)
+			} else if !ok && time.Since(*m.Time).Abs() > time.Minute {
+				t.Errorf("%s has the time %v, want now", key, m.Time)
+			}
+		}
+	}
+	if len(container.Metrics) != len(want) || !maps.Equal(got, want) {
+		t.Errorf("got %d metrics: %v\nwant %v", len(container.Metrics), got, want)
+	}
+	if err := container.Validate(false); err != nil {
+		t.Errorf("not valid: %v", err)
+	}
+	if _, err := json.Marshal(container); err != nil {
+		t.Errorf("can't be written as JSON: %v", err)
 	}
 }
