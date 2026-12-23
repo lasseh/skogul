@@ -170,3 +170,32 @@ func TestFileWrittenWhenSendReturns(t *testing.T) {
 		t.Errorf("Expected 200 lines in the file after 200 Sends, got %d", lines)
 	}
 }
+
+// The disk can get more room, and a FIFO a new reader.
+func TestFileAfterWriteError(t *testing.T) {
+	path := path.Join(t.TempDir(), "fifo")
+	if err := syscall.Mkfifo(path, 0o600); err != nil {
+		t.Skipf("unable to make a FIFO: %v", err)
+	}
+	// Doesn't wait for a writer, unlike a plain open
+	open := func() *os.File {
+		f, err := os.OpenFile(path, os.O_RDONLY|syscall.O_NONBLOCK, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return f
+	}
+	reader := open()
+	s := &sender.File{File: path, Append: true}
+	if err := s.Send(createContainer()); err != nil {
+		t.Fatalf("Send failed: %v", err)
+	}
+	reader.Close()
+	if err := s.Send(createContainer()); err == nil {
+		t.Fatalf("Send worked without a reader")
+	}
+	defer open().Close()
+	if err := s.Send(createContainer()); err != nil {
+		t.Errorf("Send still fails with a new reader: %v", err)
+	}
+}
