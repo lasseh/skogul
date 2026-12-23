@@ -1,0 +1,16 @@
+{
+	"receivers": {
+		"api": {
+			"type": "http",
+			"handlers": { "/": "dummy" },
+			"clientcertificatecas": ["docs/examples/basics/cacert-snakeoil.pem"],
+			"auth": { "/": { "sandnsname": "localhost" } }
+		}
+	},
+	"handlers": {
+		"dummy": {
+			"parser": "skogul",
+			"sender": "null"
+		}
+	}
+}
