@@ -57,6 +57,9 @@ func (bo *Backoff) Deprecated() error {
 // zero would mean "never send at all", which Send has no way to report:
 // it would return success without ever reaching Next.
 func (bo *Backoff) Verify() error {
+	if bo.Next.Name == "" {
+		return skogul.MissingArgument("Next")
+	}
 	if bo.Retries == 0 {
 		return fmt.Errorf("retries is the total number of attempts, not a count on top of the first one, so it must be at least 1 - use 1 for a single attempt with no retry")
 	}

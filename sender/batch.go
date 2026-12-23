@@ -206,5 +206,8 @@ func (bat *Batch) Verify() error {
 	if bat.Next.Name == "" {
 		return skogul.MissingArgument("Next")
 	}
+	if bat.Threads < 0 {
+		return fmt.Errorf("Threads must not be negative, got %d", bat.Threads)
+	}
 	return nil
 }

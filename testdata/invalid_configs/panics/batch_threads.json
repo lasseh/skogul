@@ -1,0 +1,5 @@
+{
+	"senders": {
+		"x": { "type": "batch", "next": "null", "threads": -1 }
+	}
+}
