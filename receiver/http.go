@@ -327,6 +327,11 @@ func (htt *HTTP) Verify() error {
 	if htt.Handlers == nil || len(htt.Handlers) == 0 {
 		return skogul.MissingArgument("Handlers")
 	}
+	for path, h := range htt.Handlers {
+		if h == nil {
+			return fmt.Errorf("the handler for %s is null", path)
+		}
+	}
 
 	if htt.Address == "" {
 		httpLog.Warn("Missing listen address for http receiver, using Go default")
@@ -338,18 +343,27 @@ func (htt *HTTP) Verify() error {
 	if (htt.Certfile != "" && htt.Keyfile == "") || (htt.Certfile == "" && htt.Keyfile != "") {
 		return fmt.Errorf("specify both Certfile AND Keyfile or none at all")
 	}
-	cas, err := loadClientCertificateCAs(htt.ClientCertificateCAs)
-	if err != nil {
+	if _, err := loadClientCertificateCAs(htt.ClientCertificateCAs); err != nil {
 		return fmt.Errorf("unable to load client certificate CAs: %w", err)
 	}
-	for _, auth := range htt.Auth {
+	for path, auth := range htt.Auth {
+		if auth == nil {
+			return fmt.Errorf("the authentication for %s is null", path)
+		}
+		// It isn't inherited, and /write is not the same as /write/
+		if htt.Handlers[path] == nil {
+			return fmt.Errorf("authentication is set up for %s, but no handler has exactly that path, so it wouldn't protect anything", path)
+		}
 		if auth.Username != "" && auth.Password == "" {
 			return fmt.Errorf("username specified but no password")
 		}
 		if auth.Username == "" && auth.Password != "" {
 			return fmt.Errorf("password specified but no username")
 		}
-		if auth.SANDNSName != "" && cas == nil {
+		if auth.SANDNSName != "" && htt.Certfile == "" {
+			return fmt.Errorf("DNS Name for SAN specified, but client certificates need TLS. Specify Certfile and Keyfile")
+		}
+		if auth.SANDNSName != "" && len(htt.ClientCertificateCAs) == 0 {
 			return fmt.Errorf("no Client Certificate CAs defined, but DNS Name for SAN specified. Specify ClientCertificateCAs configuration element")
 		}
 	}

@@ -1,0 +1,14 @@
+{
+	"receivers": {
+		"api": {
+			"type": "http",
+			"handlers": { "/": null }
+		}
+	},
+	"handlers": {
+		"dummy": {
+			"parser": "skogul",
+			"sender": "null"
+		}
+	}
+}

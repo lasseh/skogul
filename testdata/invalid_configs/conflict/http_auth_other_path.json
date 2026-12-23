@@ -1,0 +1,15 @@
+{
+	"receivers": {
+		"api": {
+			"type": "http",
+			"handlers": { "/write/": "dummy" },
+			"auth": { "/write": { "username": "foo", "password": "bar" } }
+		}
+	},
+	"handlers": {
+		"dummy": {
+			"parser": "skogul",
+			"sender": "null"
+		}
+	}
+}
