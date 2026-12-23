@@ -109,7 +109,7 @@ func (r *Rabbitmq) Start() error {
 }
 
 func (r *Rabbitmq) Verify() error {
-	if r.Handler.Name == "" {
+	if r.Handler == nil || r.Handler.Name == "" {
 		return skogul.MissingArgument("Handler")
 	}
 

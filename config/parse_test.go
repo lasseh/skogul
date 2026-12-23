@@ -24,6 +24,7 @@ package config_test
 
 import (
 	"encoding/json"
+	"path/filepath"
 	"reflect"
 	"testing"
 
@@ -809,6 +810,20 @@ func TestJSON5InvalidSyntax(t *testing.T) {
 			}
 			if c != nil {
 				t.Errorf("Bytes() should return nil config for invalid syntax")
+			}
+		})
+	}
+}
+
+func TestNullModules(t *testing.T) {
+	files, err := filepath.Glob("../testdata/invalid_configs/null/*.json")
+	if err != nil || len(files) == 0 {
+		t.Fatalf("no files to test, error: %v", err)
+	}
+	for _, f := range append(files, "../testdata/invalid_configs/no_handler/rabbitmq.json") {
+		t.Run(filepath.Base(f), func(t *testing.T) {
+			if _, err := config.File(f); err == nil {
+				t.Errorf("no error")
 			}
 		})
 	}
