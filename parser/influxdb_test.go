@@ -427,3 +427,13 @@ func TestInfluxDBLineParseEmptyFieldValue(t *testing.T) {
 		t.Errorf("Expected an empty string for x, got %v", got)
 	}
 }
+
+func TestInfluxDBLoneQuote(t *testing.T) {
+	c, err := parser.InfluxDB{}.Parse([]byte(`cpu,host=a value="`))
+	if err != nil {
+		t.Fatalf("parsing failed: %v", err)
+	}
+	if got := c.Metrics[0].Data["value"]; got != `"` {
+		t.Errorf("wanted the quote, got %v", got)
+	}
+}
