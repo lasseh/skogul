@@ -35,7 +35,6 @@ import (
 	"time"
 
 	_ "github.com/go-sql-driver/mysql" // Imported for side effect/mysql support
-	_ "github.com/lib/pq"
 	"github.com/telenornms/skogul"
 	sqlutil "github.com/telenornms/skogul/internal/sql"
 )
@@ -77,7 +76,7 @@ type SQL struct {
 	CertFile string          `doc:"Path to client certificate file for TLS client authentication. Must be used with either CAFile (for server verification) or Insecure: true."`
 	KeyFile  string          `doc:"Path to client private key file for TLS client authentication."`
 	Insecure bool            `doc:"Skip TLS certificate verification (insecure, use for testing only). For PostgreSQL, this sets sslmode=require."`
-	Timeout  skogul.Duration `doc:"Time limit for writing one container, including connecting. Default is 20s. For PostgreSQL it is also set as connect_timeout, unless the connection string has one. A PostgreSQL server that connects and then stops answering is not covered."`
+	Timeout  skogul.Duration `doc:"Time limit for writing one container, including connecting. Default is 20s. For PostgreSQL it is also set as connect_timeout, unless the connection string has one, and a server that connects and then stops answering can take up to twice as long to give up on."`
 	initErr  error
 	q        string
 	list     []dbElement
@@ -147,11 +146,20 @@ func (sq *SQL) init() {
 		return
 	}
 
-	sq.db, sq.initErr = sql.Open(sq.Driver, connStr)
+	if sq.Driver == "postgres" {
+		sq.db, sq.initErr = sqlutil.OpenPostgres(connStr, sq.Timeout.Duration)
+	} else {
+		sq.db, sq.initErr = sql.Open(sq.Driver, connStr)
+	}
 	if sq.initErr != nil {
 		sqlLog.WithError(sq.initErr).WithField("driver", sq.Driver).Error("Failed to initialize SQL connection")
 		return
 	}
+	// database/sql keeps two idle connections by default and closes the
+	// rest, so with more callers than that most of them had to connect
+	// anew. Not higher, since the database may have other clients.
+	sq.db.SetMaxIdleConns(20)
+	sq.db.SetConnMaxIdleTime(time.Minute)
 	sq.prep()
 }
 
@@ -239,6 +247,8 @@ func (sq *SQL) Verify() error {
 		return skogul.MissingArgument("Driver")
 	case sq.Driver != "mysql" && sq.Driver != "postgres":
 		return fmt.Errorf("unsupported database driver %s - must be 'mysql' or 'postgres'", sq.Driver)
+	case sq.Timeout.Duration < 0:
+		return fmt.Errorf("Timeout must not be negative, got %v", sq.Timeout.Duration)
 	}
 	return (&sqlutil.TLSConfig{
 		CAFile:   sq.CAFile,

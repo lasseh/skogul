@@ -31,6 +31,7 @@ import (
 	"fmt"
 	"math"
 	"net/url"
+	"regexp"
 	"strconv"
 	"strings"
 	"sync/atomic"
@@ -44,6 +45,9 @@ import (
 var (
 	log        = skogul.Logger("internal", "sql")
 	tlsCounter atomic.Uint64
+
+	// lib/pq allows spaces around the = in "key = value".
+	connectTimeoutParam = regexp.MustCompile(`\bconnect_timeout\s*=`)
 )
 
 type TLSConfig struct {
@@ -96,7 +100,7 @@ func appendPostgresParam(connStr, key, value string) string {
 // does not look at a context while it waits for the server to answer the
 // handshake, so this is what ends that wait.
 func SetupPostgresConnectTimeout(connStr string, timeout time.Duration) string {
-	if strings.Contains(connStr, "connect_timeout=") {
+	if connectTimeoutParam.MatchString(connStr) {
 		return connStr
 	}
 	return appendPostgresParam(connStr, "connect_timeout", strconv.Itoa(int(math.Ceil(timeout.Seconds()))))
