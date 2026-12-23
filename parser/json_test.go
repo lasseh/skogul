@@ -99,3 +99,10 @@ func BenchmarkJSONParse(b *testing.B) {
 		x.Parse(by)
 	}
 }
+
+func TestSkogulJSONParse_nullMetric(t *testing.T) {
+	c, err := parser.SkogulJSON{}.Parse([]byte(`{"metrics":[{"data":{"a":1}},null]}`))
+	if err == nil {
+		t.Errorf("no error for a metric that is null, got %v", c.Metrics)
+	}
+}
