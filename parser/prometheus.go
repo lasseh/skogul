@@ -39,7 +39,7 @@ type Prometheus struct{}
 // goes for the lines of a histogram or a summary too, so it doesn't matter
 // if the exporter says what type they are.
 func (data Prometheus) Parse(b []byte) (*skogul.Container, error) {
-	var parser expfmt.TextParser
+	parser := expfmt.NewTextParser(model.LegacyValidation)
 	families, err := parser.TextToMetricFamilies(bytes.NewReader(b))
 	if err != nil {
 		return nil, err
