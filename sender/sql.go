@@ -77,6 +77,7 @@ type SQL struct {
 	KeyFile  string          `doc:"Path to client private key file for TLS client authentication."`
 	Insecure bool            `doc:"Skip TLS certificate verification (insecure, use for testing only). For PostgreSQL, this sets sslmode=require."`
 	Timeout  skogul.Duration `doc:"Time limit for writing one container, including connecting. Default is 20s. For PostgreSQL it is also set as connect_timeout, unless the connection string has one, and a server that connects and then stops answering can take up to twice as long to give up on."`
+	MaxConns int             `doc:"The most connections to have open to the database at a time. A container that finds all of them in use waits for one, and that counts towards the Timeout. Default is 0, no limit: one connection for each container being sent."`
 	initErr  error
 	q        string
 	list     []dbElement
@@ -160,6 +161,7 @@ func (sq *SQL) init() {
 	// anew. Not higher, since the database may have other clients.
 	sq.db.SetMaxIdleConns(20)
 	sq.db.SetConnMaxIdleTime(time.Minute)
+	sq.db.SetMaxOpenConns(sq.MaxConns)
 	sq.prep()
 }
 
@@ -249,6 +251,8 @@ func (sq *SQL) Verify() error {
 		return fmt.Errorf("unsupported database driver %s - must be 'mysql' or 'postgres'", sq.Driver)
 	case sq.Timeout.Duration < 0:
 		return fmt.Errorf("Timeout must not be negative, got %v", sq.Timeout.Duration)
+	case sq.MaxConns < 0:
+		return fmt.Errorf("MaxConns must not be negative, got %d", sq.MaxConns)
 	}
 	return (&sqlutil.TLSConfig{
 		CAFile:   sq.CAFile,
