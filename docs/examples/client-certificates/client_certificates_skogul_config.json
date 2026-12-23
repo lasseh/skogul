@@ -1,7 +1,7 @@
 {
-  "NOTE1": "This configuration is expected to be run from the skogul root directory",
-  "NOTE2": "as when fetched from source. If this is not the case, change the file paths for",
-  "NOTE3": "'AcceptableCAs', 'RootCA', 'certfile's and 'keyfile's",
+  // This configuration is expected to be run from the skogul root directory
+  // as when fetched from source. If this is not the case, change the file paths for
+  // 'AcceptableCAs', 'RootCA', 'certfile's and 'keyfile's
   "receivers": {
     "test": {
       "type": "test",

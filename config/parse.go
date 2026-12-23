@@ -406,6 +406,8 @@ func Bytes(b []byte) (*Config, error) {
 		return nil, fmt.Errorf("invalid configuration: %w", err)
 	}
 
+	warnUnknown(jsonData)
+
 	c := Config{}
 	if err := configUnmarshal(b, &c); err != nil {
 		return nil, fmt.Errorf("valid configuration syntax, but not valid Skogul configuration: %w", err)
@@ -485,6 +487,9 @@ func ReadFiles(p string) (*Config, error) {
 			printConfigSyntaxError(b, err)
 			return nil, err
 		}
+		var jsonData map[string]any
+		configUnmarshal(b, &jsonData) // It just worked, right above
+		warnUnknown(jsonData)
 	}
 
 	return secondPass(&config)
@@ -828,6 +833,23 @@ func embeddedStructType(field reflect.StructField) reflect.Type {
 		return nil
 	}
 	return t
+}
+
+// warnUnknown warns about unknown sections, and unknown settings for
+// handlers. Modules do this on their own when they are unmarshalled.
+func warnUnknown(jsonData map[string]any) {
+	VerifyOnlyRequiredConfigProps(&jsonData, "config", "", reflect.TypeFor[Config]())
+	for section, content := range jsonData {
+		handlers, ok := content.(map[string]any)
+		if !ok || !strings.EqualFold(section, "handlers") {
+			continue
+		}
+		for name, handler := range handlers {
+			if settings, ok := handler.(map[string]any); ok {
+				VerifyOnlyRequiredConfigProps(&settings, "handler", name, reflect.TypeFor[Handler]())
+			}
+		}
+	}
 }
 
 // GetRelevantRawConfigSection is a helper function to dig down into a Config JSON

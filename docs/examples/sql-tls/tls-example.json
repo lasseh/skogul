@@ -1,5 +1,5 @@
 {
-  "_comment": "Example: SQL sender with mutual TLS. Change driver/connstr for MySQL vs PostgreSQL.",
+  // Example: SQL sender with mutual TLS. Change driver/connstr for MySQL vs PostgreSQL.
   "receivers": {
     "http": {
       "type": "http",

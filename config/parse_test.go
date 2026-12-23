@@ -24,10 +24,14 @@ package config_test
 
 import (
 	"encoding/json"
+	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"testing"
 
+	"github.com/sirupsen/logrus"
+	logrustest "github.com/sirupsen/logrus/hooks/test"
 	"github.com/telenornms/skogul"
 	"github.com/telenornms/skogul/config"
 	"github.com/telenornms/skogul/receiver"
@@ -826,5 +830,45 @@ func TestNullModules(t *testing.T) {
 				t.Errorf("no error")
 			}
 		})
+	}
+}
+
+func TestUnknownSettingsWarning(t *testing.T) {
+	hook := logrustest.NewGlobal()
+	defer logrus.StandardLogger().ReplaceHooks(make(logrus.LevelHooks))
+	dir := t.TempDir()
+	conf := []byte(`{
+		"handlers": {
+			"x": {
+				"parser": "skogul",
+				"transformer": ["now"],
+				"ignorePartialFailures": true,
+				"sender": "debug"
+			}
+		},
+		"Senders": {},
+		"reciever": {}
+	}`)
+	if err := os.WriteFile(filepath.Join(dir, "x.json"), conf, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for name, load := range map[string]func() (*config.Config, error){
+		"file":      func() (*config.Config, error) { return config.Bytes(conf) },
+		"directory": func() (*config.Config, error) { return config.ReadFiles(dir) },
+	} {
+		hook.Reset()
+		if _, err := load(); err != nil {
+			t.Errorf("%s: failed to load: %v", name, err)
+		}
+		var got []string
+		for _, e := range hook.AllEntries() {
+			if p, ok := e.Data["property"].(string); ok {
+				got = append(got, p)
+			}
+		}
+		slices.Sort(got)
+		if !slices.Equal(got, []string{"reciever", "transformer"}) {
+			t.Errorf("%s: wanted warnings for reciever and transformer, got %v", name, got)
+		}
 	}
 }
