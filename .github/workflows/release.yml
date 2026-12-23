@@ -12,8 +12,8 @@ jobs:
       env:
         GIT_DESCRIBE: ${{ github.ref_name }}
     steps:
-      - uses: actions/checkout@v3
-      - uses: actions/setup-go@v3
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
         with:
           go-version: stable
           cache: true
@@ -34,7 +34,7 @@ jobs:
         run: |
           sha256sum skogul-${{github.ref_name}}.tar.bz2 skogul-*-1.x86_64.rpm >> checksum_tarball.txt
       - name: Upload artifacts
-        uses: softprops/action-gh-release@v1
+        uses: softprops/action-gh-release@v3
         with:
           token: ${{secrets.GITHUB_TOKEN}}
           fail_on_unmatched_files: true
