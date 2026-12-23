@@ -39,7 +39,6 @@ type HuWtoDBM struct {
 	Destination string  `doc:"Data key to write to. Default 'dbm'"`
 	Treshold    float64 `doc:"Treshold for selecting which formula to use. Default 200"`
 	once        sync.Once
-	err         error
 }
 
 // Transform
@@ -52,12 +51,13 @@ func (uwdbm *HuWtoDBM) Transform(c *skogul.Container) error {
 			uwdbm.Treshold = 200
 		}
 	})
+	var err error
 	for _, m := range c.Metrics {
 		v, ok := m.Data[uwdbm.Source].(float64)
 		if !ok {
 			uwdbmLog.Log(logrus.ErrorLevel, "Value is not valid float '", uwdbm.Source,
 				"': '", m.Data[uwdbm.Source], "'")
-			uwdbm.err = errors.New(fmt.Sprintf("Value '%s' is not valid float", uwdbm.Source))
+			err = errors.New(fmt.Sprintf("Value '%s' is not valid float", uwdbm.Source))
 			continue
 		}
 
@@ -72,7 +72,7 @@ func (uwdbm *HuWtoDBM) Transform(c *skogul.Container) error {
 		}
 		m.Data[uwdbm.Destination] = v
 	}
-	return uwdbm.err
+	return err
 }
 
 // Verify checks that the required variables are set
