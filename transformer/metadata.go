@@ -70,8 +70,9 @@ type Metadata struct {
 // metadata).
 func (meta *Metadata) Transform(c *skogul.Container) error {
 	// Same default as the data transformer
-	if meta.FlattenSeparator == "" {
-		meta.FlattenSeparator = "__"
+	separator := meta.FlattenSeparator
+	if separator == "" {
+		separator = "__"
 	}
 	for mi := range c.Metrics {
 		for key, value := range meta.Set {
@@ -140,7 +141,7 @@ func (meta *Metadata) Transform(c *skogul.Container) error {
 		}
 
 		for _, nestedPath := range meta.Flatten {
-			_ = flattenStructure(nestedPath, meta.FlattenSeparator, meta.KeepOriginal, c.Metrics[mi], false)
+			_ = flattenStructure(nestedPath, separator, meta.KeepOriginal, c.Metrics[mi], false)
 		}
 	}
 	return nil
@@ -248,8 +249,9 @@ type Data struct {
 // Transform enforces the Metadata rules
 func (data *Data) Transform(c *skogul.Container) error {
 	// Set flatten separator to default value if not configured
-	if data.FlattenSeparator == "" {
-		data.FlattenSeparator = "__"
+	separator := data.FlattenSeparator
+	if separator == "" {
+		separator = "__"
 	}
 
 	for mi := range c.Metrics {
@@ -260,7 +262,7 @@ func (data *Data) Transform(c *skogul.Container) error {
 			c.Metrics[mi].Data[key] = value
 		}
 		for _, nestedPath := range data.Flatten {
-			_ = flattenStructure(nestedPath, data.FlattenSeparator, data.KeepOriginal, c.Metrics[mi], true)
+			_ = flattenStructure(nestedPath, separator, data.KeepOriginal, c.Metrics[mi], true)
 		}
 		for _, value := range data.Require {
 			if c.Metrics[mi].Data == nil || c.Metrics[mi].Data[value] == nil {

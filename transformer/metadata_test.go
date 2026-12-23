@@ -541,3 +541,20 @@ func TestFlattenMetadataSeparator(t *testing.T) {
 		}
 	}
 }
+
+// Receivers share one transformer between all their go routines, so it
+// can't fill in its own defaults while transforming.
+func TestFlattenKeepsConfig(t *testing.T) {
+	c := skogul.Container{}
+	meta := transformer.Metadata{Flatten: [][]string{{"a"}}}
+	data := transformer.Data{Flatten: [][]string{{"a"}}}
+	if err := meta.Transform(&c); err != nil {
+		t.Error(err)
+	}
+	if err := data.Transform(&c); err != nil {
+		t.Error(err)
+	}
+	if meta.FlattenSeparator != "" || data.FlattenSeparator != "" {
+		t.Errorf("Transform changed the configuration: metadata separator %q, data separator %q", meta.FlattenSeparator, data.FlattenSeparator)
+	}
+}
