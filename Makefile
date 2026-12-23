@@ -123,8 +123,8 @@ checkbadconfigs: skogul
 	@echo 📖 Verifying that invalid configuration files are caught
 	@failed=0; for a in $$(find testdata/invalid_configs/ -name '*json'); do \
 		./skogul -show -f $$a >/dev/null 2>&1 ; \
-		if [ $$? -eq 0 ]; then \
-			echo 🚩 Invalid config $$a was accepted, but should fail; \
+		if [ $$? -ne 1 ]; then \
+			echo 🚩 Invalid config $$a should be refused, but was accepted or caused a crash; \
 			failed=$$(( failed + 1 )); \
 		fi; \
 	done; \
