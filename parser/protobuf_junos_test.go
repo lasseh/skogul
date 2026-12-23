@@ -348,3 +348,39 @@ func TestParseJunosProtobufTelemetryStreamUnknownExtension(t *testing.T) {
 		t.Errorf("Expected the error to name extension 109, got: %v", err)
 	}
 }
+
+// The error ends up in the log, so its size can't be up to the packet.
+func TestParseJunosProtobufErrorSize(t *testing.T) {
+	var unknown []byte
+	for i := range 10000 {
+		unknown = protowire.AppendTag(unknown, protowire.Number(20000+i%5000), protowire.VarintType)
+		unknown = protowire.AppendVarint(unknown, 1)
+	}
+	eps := junos_protobuf_telemetry.EnterpriseSensors{}
+	juniperNetworksSensors := junos_protobuf_telemetry.JuniperNetworksSensors{}
+	juniperNetworksSensors.ProtoReflect().SetUnknown(unknown)
+	proto.SetExtension(&eps, junos_protobuf_telemetry.E_JuniperNetworks, &juniperNetworksSensors)
+	manyExtensions := generateJunosTelemetryStream("foo", &eps)
+
+	longName := generateJunosTelemetryStream(strings.Repeat("x", 60000), &junos_protobuf_telemetry.EnterpriseSensors{})
+
+	noTimestamp := generateJunosTelemetryStream(strings.Repeat("x", 60000), &eps)
+	noTimestamp.Timestamp = nil
+
+	for name, telemetry := range map[string]*junos_protobuf_telemetry.TelemetryStream{
+		"many extensions": &manyExtensions,
+		"long name":       &longName,
+		"no timestamp":    &noTimestamp,
+	} {
+		bytes, err := proto.Marshal(telemetry)
+		if err != nil {
+			t.Fatalf("%s: Failed to marshal protobuf message to bytes: %v", name, err)
+		}
+		_, err = (&parser.ProtoBuf{}).Parse(bytes)
+		if err == nil {
+			t.Errorf("%s: Expected an error", name)
+		} else if len(err.Error()) > 1000 {
+			t.Errorf("%s: Expected a short error, got %d bytes", name, len(err.Error()))
+		}
+	}
+}
