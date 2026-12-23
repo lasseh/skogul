@@ -25,6 +25,8 @@ package receiver_test
 
 import (
 	"fmt"
+	"net"
+	"strings"
 	"testing"
 
 	"github.com/telenornms/skogul/config"
@@ -76,5 +78,35 @@ func TestRabbitmq(t *testing.T) {
 
 	if err != nil {
 		t.Error(err)
+	}
+}
+
+// A password is not a part of the address, even if it looks like one.
+func TestRabbitmqPassword(t *testing.T) {
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatalf("failed to listen: %v", err)
+	}
+	defer ln.Close()
+	connected := make(chan bool, 10)
+	go func() {
+		for {
+			conn, err := ln.Accept()
+			if err != nil {
+				return
+			}
+			connected <- true
+			conn.Close()
+		}
+	}()
+	host, port, _ := net.SplitHostPort(ln.Addr().String())
+	const password = "pa/ss@w:rd?%zz#"
+	r := receiver.Rabbitmq{Username: "user", Password: password, Host: host, Port: port, Queue: "q"}
+	err = r.Start()
+	if err == nil || strings.Contains(err.Error(), "ss@w") {
+		t.Errorf("wanted an error without the password, got: %v", err)
+	}
+	if len(connected) == 0 {
+		t.Errorf("never connected: %v", err)
 	}
 }
