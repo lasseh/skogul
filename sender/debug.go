@@ -157,14 +157,14 @@ func (n *Null) Send(c *skogul.Container) error {
 // increments the Received counter.
 type Test struct {
 	received uint64
-	sync     bool
+	sync     atomic.Bool
 	syncChan chan int
 }
 
 // Send discards data and increments the Received counter
 func (rcv *Test) Send(c *skogul.Container) error {
 	atomic.AddUint64(&rcv.received, 1)
-	if rcv.sync {
+	if rcv.sync.Load() {
 		rcv.syncChan <- 1
 	}
 	return nil
@@ -196,10 +196,10 @@ func (rcv *Test) TestTime(t failer, s skogul.Sender, c *skogul.Container, receiv
 // SetSync sets the tester up for synchronized testing. Probably should be
 // the default from now on....
 func (rcv *Test) SetSync(v bool) {
-	rcv.sync = v
 	if v {
 		rcv.syncChan = make(chan int, 10000)
 	}
+	rcv.sync.Store(v)
 }
 
 // Set atomicly sets the received counter to v
