@@ -2,6 +2,7 @@ package transformer
 
 import (
 	"fmt"
+	"sort"
 	"strings"
 
 	"github.com/telenornms/skogul"
@@ -13,12 +14,15 @@ type Unflatten struct {
 
 // Transform created a container of metrics
 func (u *Unflatten) Transform(c *skogul.Container) error {
-	var err error
 	for mi := range c.Metrics {
-		c.Metrics[mi], err = u.convertValues(c.Metrics[mi])
+		metric, err := u.convertValues(c.Metrics[mi])
+		if err != nil {
+			return err
+		}
+		c.Metrics[mi] = metric
 	}
 
-	return err
+	return nil
 }
 
 /*
@@ -68,8 +72,9 @@ func (u *Unflatten) convertValues(d *skogul.Metric) (*skogul.Metric, error) {
 	}
 
 	// Fallback to default separator
-	if u.Separator == "" {
-		u.Separator = "."
+	separator := u.Separator
+	if separator == "" {
+		separator = "."
 	}
 
 	keys := make([]string, 0, len(d.Data))
@@ -78,10 +83,13 @@ func (u *Unflatten) convertValues(d *skogul.Metric) (*skogul.Metric, error) {
 	for k := range d.Data {
 		keys = append(keys, k)
 	}
+	// Puts "foo" before "foo.bar", so a conflict between the two is
+	// always found, instead of one overwriting the other.
+	sort.Strings(keys)
 
 	// Populate keys to make sure they exist before we try writing to them.
 	for _, k := range keys {
-		s := strings.Split(k, u.Separator)
+		s := strings.Split(k, separator)
 		tmp[s[0]] = map[string]interface{}{}
 	}
 
@@ -90,8 +98,12 @@ func (u *Unflatten) convertValues(d *skogul.Metric) (*skogul.Metric, error) {
 	      Notice that since we have already populated the map with first part of the key, we skip it.
 	*/
 	for _, k := range keys {
-		s := strings.Split(k, u.Separator)
-		tmp[s[0]], err = u.recursivelyCreateMap(tmp[s[0]].(map[string]interface{}), s[1:], d.Data[k], 0)
+		s := strings.Split(k, separator)
+		root, ok := tmp[s[0]].(map[string]interface{})
+		if !ok {
+			return nil, fmt.Errorf("unable to unflatten `%s': `%s' already has a value", k, s[0])
+		}
+		tmp[s[0]], err = u.recursivelyCreateMap(root, s[1:], d.Data[k], 0)
 		if err != nil {
 			return nil, err
 		}

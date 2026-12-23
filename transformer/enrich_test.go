@@ -58,3 +58,15 @@ func BenchmarkHash(b *testing.B) {
 		e.Hash(m)
 	}
 }
+
+func TestEnrich_noMetadata(t *testing.T) {
+	e := transformer.Enrich{Keys: []string{"key1"}}
+	e.Update(&skogul.Container{Metrics: []*skogul.Metric{{Data: map[string]any{"site": "here"}}}})
+	c := skogul.Container{Metrics: []*skogul.Metric{{Data: map[string]any{"value": 1}}}}
+	if err := e.Transform(&c); err != nil {
+		t.Fatalf("enrich failed: %v", err)
+	}
+	if c.Metrics[0].Metadata["site"] != "here" {
+		t.Errorf("not enriched, got %v", c.Metrics[0].Metadata)
+	}
+}

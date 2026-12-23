@@ -39,3 +39,21 @@ func TestBanField(t *testing.T) {
 		t.Fatal("ban_field transformer failed to ban key-value pair")
 	}
 }
+
+func TestBanField_notText(t *testing.T) {
+	c := skogul.Container{Metrics: []*skogul.Metric{{
+		Metadata: map[string]any{"vlan": 100, "keep": 100},
+		Data:     map[string]any{"up": false, "keep": 1.5},
+	}}}
+	ban := transformer.BanField{SourceData: "up", RegexpData: "^false$", SourceMetadata: "vlan", RegexpMetadata: "^100$"}
+	if err := ban.Transform(&c); err != nil {
+		t.Errorf("ban_field failed: %v", err)
+	}
+	ban = transformer.BanField{SourceData: "keep", RegexpData: "^2", SourceMetadata: "keep", RegexpMetadata: "^2"}
+	if err := ban.Transform(&c); err != nil {
+		t.Errorf("ban_field failed: %v", err)
+	}
+	if m := c.Metrics[0]; len(m.Metadata) != 1 || len(m.Data) != 1 || m.Metadata["keep"] == nil || m.Data["keep"] == nil {
+		t.Errorf("wanted only the two fields named keep, got metadata %v and data %v", m.Metadata, m.Data)
+	}
+}

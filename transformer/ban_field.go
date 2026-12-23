@@ -35,15 +35,16 @@ func (b *BanField) Transform(c *skogul.Container) error {
 
 	for _, metric := range c.Metrics {
 		if b.SourceData != "" {
-			if str, ok := metric.Data[b.SourceData]; ok {
-				if b.regexpData.Match([]byte(str.(string))) {
+			if value, ok := metric.Data[b.SourceData]; ok {
+				if b.regexpData.MatchString(fmt.Sprint(value)) {
 					delete(metric.Data, b.SourceData)
 				}
 			}
 		}
 		if b.SourceMetadata != "" {
-			if str, ok := metric.Metadata[b.SourceMetadata]; ok {
-				if b.regexpMetadata.Match([]byte(str.(string))) {
+			if value, ok := metric.Metadata[b.SourceMetadata]; ok {
+				if b.regexpMetadata.MatchString(fmt.Sprint(value)) {
+
 					delete(metric.Metadata, b.SourceMetadata)
 				}
 			}
