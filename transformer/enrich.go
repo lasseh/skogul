@@ -100,7 +100,11 @@ func (e *Enrich) Transform(c *skogul.Container) error {
 		if hit == nil {
 			continue
 		}
+		if m.Metadata == nil {
+			m.Metadata = make(map[string]interface{})
+		}
 		for idx, field := range *hit {
+
 			m.Metadata[idx] = field
 		}
 	}

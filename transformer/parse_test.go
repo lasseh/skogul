@@ -116,3 +116,14 @@ func TestParseTransformerAppend(t *testing.T) {
 		t.Error("Expected the 'influxql' field to be removed from the container when Keep: false")
 	}
 }
+
+func TestParseTransformer_noMetadata(t *testing.T) {
+	c := skogul.Container{Metrics: []*skogul.Metric{{Data: map[string]any{"line": "cpu,host=a value=1"}}}}
+	p := transformer.Parse{Source: "line", Append: true, Parser: skogul.ParserRef{P: parser.InfluxDB{}}}
+	if err := p.Transform(&c); err != nil {
+		t.Fatalf("parse failed: %v", err)
+	}
+	if c.Metrics[0].Metadata["host"] != "a" {
+		t.Errorf("the parsed metadata is missing, got %v", c.Metrics[0].Metadata)
+	}
+}

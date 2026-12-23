@@ -85,6 +85,10 @@ func (p *Parse) Transform(c *skogul.Container) error {
 
 		if p.Append {
 			// Insert directly into existing container
+			if c.Metrics[i].Metadata == nil {
+				c.Metrics[i].Metadata = make(map[string]interface{})
+			}
+
 			for field, val := range parsed.Metrics[0].Metadata {
 				c.Metrics[i].Metadata[field] = val
 			}

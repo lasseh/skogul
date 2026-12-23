@@ -59,3 +59,22 @@ func TestTransformData(t *testing.T) {
 		t.Error("faile to create nested structure")
 	}
 }
+
+func TestUnflatten_conflict(t *testing.T) {
+	for _, data := range []map[string]any{
+		{"foo": 1, "foo.bar": 2},
+		{"foo.bar": 1, "foo.bar.baz": 2},
+	} {
+		// The order of a map is random, so give it some chances
+		for range 20 {
+			bad := &skogul.Metric{Data: data}
+			c := skogul.Container{Metrics: []*skogul.Metric{bad, {Data: map[string]any{"a.b": 1}}}}
+			if err := (&transformer.Unflatten{}).Transform(&c); err == nil {
+				t.Fatalf("no error for the conflicting keys in %v, got %v", data, c.Metrics[0])
+			}
+			if c.Metrics[0] != bad {
+				t.Fatalf("the metric that failed was replaced by %v", c.Metrics[0])
+			}
+		}
+	}
+}
