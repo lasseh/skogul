@@ -181,6 +181,9 @@ func main() {
 		fmt.Println(string(out))
 		os.Exit(0)
 	}
+	if len(c.Receivers) == 0 {
+		log.Fatalf("No receivers in the configuration read from %s, so there is nothing to do", configPath)
+	}
 	if *fprofile != "" {
 		log.Warnf("Enabling profiling on %s", *fprofile)
 		go func() {

@@ -28,6 +28,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/sirupsen/logrus"
@@ -870,5 +871,33 @@ func TestUnknownSettingsWarning(t *testing.T) {
 		if !slices.Equal(got, []string{"reciever", "transformer"}) {
 			t.Errorf("%s: wanted warnings for reciever and transformer, got %v", name, got)
 		}
+	}
+}
+
+func TestReadConfigFilesSymlink(t *testing.T) {
+	dir, err := filepath.Abs("testdata/configs")
+	if err != nil {
+		t.Fatal(err)
+	}
+	link := filepath.Join(t.TempDir(), "conf.d")
+	if err := os.Symlink(dir, link); err != nil {
+		t.Skipf("unable to make a symlink: %v", err)
+	}
+	c, err := config.Path(link)
+	if err != nil {
+		t.Fatalf("Path failed: %v", err)
+	}
+	if c.Receivers["foo"] == nil || c.Receivers["bar"] == nil {
+		t.Errorf("missing a receiver, got %v", c.Receivers)
+	}
+}
+
+func TestReadConfigFilesErrorNamesFile(t *testing.T) {
+	bad := filepath.Join(t.TempDir(), "bad.json")
+	if err := os.WriteFile(bad, []byte("{"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := config.ReadFiles(filepath.Dir(bad)); err == nil || !strings.Contains(err.Error(), "bad.json") {
+		t.Errorf("wanted an error with the name of the file, got: %v", err)
 	}
 }

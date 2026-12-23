@@ -448,8 +448,13 @@ func isConfigFile(path string) bool {
 
 func findConfigFiles(path string) ([]string, error) {
 	confLog.WithField("path", path).Debugf("Reading configuration files from %s", path)
+	// Walk doesn't follow a symlink, not even the one it starts with
+	path, err := filepath.EvalSymlinks(path)
+	if err != nil {
+		return nil, err
+	}
 	configFiles := make([]string, 0)
-	err := filepath.Walk(path, func(path string, info os.FileInfo, err error) error {
+	err = filepath.Walk(path, func(path string, info os.FileInfo, err error) error {
 		if err != nil {
 			return err
 		}
@@ -485,7 +490,7 @@ func ReadFiles(p string) (*Config, error) {
 		err = configUnmarshal(b, &config)
 		if err != nil {
 			printConfigSyntaxError(b, err)
-			return nil, err
+			return nil, fmt.Errorf("invalid configuration in %s: %w", f, err)
 		}
 		var jsonData map[string]any
 		configUnmarshal(b, &jsonData) // It just worked, right above
