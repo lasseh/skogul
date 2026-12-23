@@ -6,21 +6,20 @@
  *  - Kristian Lyngstøl <kly@kly.no>
  *  - Håkon Solbjørg <hakon.solbjorg@telenor.com>
  *
- * This library is free software; you can redistribute it and/or
- * modify it under the terms of the GNU Lesser General Public
- * License as published by the Free Software Foundation; either
- * version 2.1 of the License, or (at your option) any later version.
+ * This library is free software; you can redistribute it and/or modify it
+* under the terms of the GNU Lesser General Public License as published by the
+* Free Software Foundation; either version 2.1 of the License, or (at your
+* option) any later version.
  *
- * This library is distributed in the hope that it will be useful,
- * but WITHOUT ANY WARRANTY; without even the implied warranty of
- * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
- * Lesser General Public License for more details.
+* This library is distributed in the hope that it will be useful, but WITHOUT
+* ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+* FOR A PARTICULAR PURPOSE.  See the GNU Lesser General Public License for more
+* details.
  *
- * You should have received a copy of the GNU Lesser General Public
- * License along with this library; if not, write to the Free Software
- * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA
- * 02110-1301  USA
- */
+* You should have received a copy of the GNU Lesser General Public License
+* along with this library; if not, write to the Free Software Foundation, Inc.,
+* 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301  USA
+*/
 
 package sender
 
@@ -63,6 +62,7 @@ type InfluxDB struct {
 	replacer                *strings.Replacer
 	once                    sync.Once
 	stats                   influxStats
+	RetryConfig
 }
 
 // influxStats holds runtime counters for the InfluxDB sender.
@@ -78,7 +78,7 @@ type influxStats struct {
 
 // checkVariable verifies that the relevant variable is of a type we can
 // handle.
-func checkVariable(category string, field string, idx string, value interface{}) error {
+func checkVariable(category string, field string, idx string, value any) error {
 	t := reflect.TypeOf(value)
 	if t == nil {
 		influxLog.Warnf("invalid %s: %s: %s: %v", category, field, idx, value)
@@ -205,7 +205,7 @@ func (idb *InfluxDB) Send(c *skogul.Container) error {
 			// Therefore you need to escape any invalid character instead.
 			// Run the replacer for tags (keys and values), and field keys,
 			// but not for field values.
-			var tagValue interface{}
+			var tagValue any
 			v, ok := value.(string)
 
 			if ok {
@@ -238,7 +238,18 @@ func (idb *InfluxDB) Send(c *skogul.Container) error {
 		return nil
 	}
 
-	req, err := http.NewRequest("POST", idb.URL, &buffer)
+	err := retryHTTP(&idb.RetryConfig, influxLog, func() error {
+		return idb.postData(buffer.Bytes())
+	})
+	if err != nil {
+		return fmt.Errorf("influx sender(%s) failed to send container (%s). Error: %w", skogul.Identity[idb], c.Describe(), err)
+	}
+	return nil
+}
+
+// postData POSTs a line protocol body to InfluxDB, re-using idb.client.
+func (idb *InfluxDB) postData(reqBody []byte) error {
+	req, err := http.NewRequest("POST", idb.URL, bytes.NewReader(reqBody))
 	if err != nil {
 		idb.stats.Errors.Add(1)
 		return fmt.Errorf("unable to create request: %w", err)
@@ -258,18 +269,33 @@ func (idb *InfluxDB) Send(c *skogul.Container) error {
 	}()
 	if resp.StatusCode < 200 || resp.StatusCode > 299 {
 		idb.stats.HttpErrors.Add(1)
-		body, rerr := io.ReadAll(resp.Body)
+		respBody, rerr := io.ReadAll(resp.Body)
 		if rerr != nil {
-			body = []byte("unable to read body")
+			respBody = []byte("unable to read body")
 		}
-		if len(body) == 0 {
-			body = fmt.Appendf(nil, "No reply body. Request: %s", buffer.Bytes())
+		if len(respBody) == 0 {
+			respBody = fmt.Appendf(nil, "No reply body. Request: %s", truncateForError(reqBody))
 		}
 
-		return fmt.Errorf("influx sender(%s) failed to send container (%s). Bad response from InfluxDB: %s - %s", skogul.Identity[idb], c.Describe(), resp.Status, string(body))
+		// Truncate the body: the error is logged on every retry
+		// attempt, and a failing multi-MB batch must not be copied
+		// into the log each time.
+		return newRetryableHTTPError(
+			fmt.Errorf("bad response from InfluxDB: %s - %s", resp.Status, truncateForError(respBody)),
+			resp,
+		)
 	}
 	idb.stats.Sent.Add(1)
 	return nil
+}
+
+// truncateForError caps a request/response body quoted in error messages.
+func truncateForError(b []byte) string {
+	const max = 512
+	if len(b) <= max {
+		return string(b)
+	}
+	return fmt.Sprintf("%s... (%d bytes total)", b[:max], len(b))
 }
 
 // GetStats prepares a skogul metric with stats for the InfluxDB sender.
@@ -277,8 +303,8 @@ func (idb *InfluxDB) GetStats() *skogul.Metric {
 	now := skogul.Now()
 	metric := skogul.Metric{
 		Time:     &now,
-		Metadata: make(map[string]interface{}),
-		Data:     make(map[string]interface{}),
+		Metadata: make(map[string]any),
+		Data:     make(map[string]any),
 	}
 	metric.Metadata["component"] = "sender"
 	metric.Metadata["type"] = "influxdb"
@@ -296,7 +322,7 @@ func (idb *InfluxDB) GetStats() *skogul.Metric {
 // toInfluxValue handles converting values to values known by InfluxDB.
 // E.g. an integer should end with the char 'i', so if the value is an int,
 // we need to add that 'i'.
-func (idb *InfluxDB) toInfluxValue(value interface{}) string {
+func (idb *InfluxDB) toInfluxValue(value any) string {
 	if !idb.ConvertIntToFloat {
 		i, ok := value.(int64)
 		if ok {
@@ -334,5 +360,5 @@ func (idb *InfluxDB) Verify() error {
 	if idb.Measurement == "" && idb.MeasurementFromMetadata == "" {
 		return skogul.MissingArgument("Measurement or MeasurementFromMetadata")
 	}
-	return nil
+	return idb.verifyRetry()
 }

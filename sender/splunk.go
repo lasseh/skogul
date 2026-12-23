@@ -5,21 +5,20 @@
  * Author(s):
  *  - Håkon Solbjørg <Hakon.Solbjorg@telenor.com>
  *
- * This library is free software; you can redistribute it and/or
- * modify it under the terms of the GNU Lesser General Public
- * License as published by the Free Software Foundation; either
- * version 2.1 of the License, or (at your option) any later version.
+ * This library is free software; you can redistribute it and/or modify it
+* under the terms of the GNU Lesser General Public License as published by the
+* Free Software Foundation; either version 2.1 of the License, or (at your
+* option) any later version.
  *
- * This library is distributed in the hope that it will be useful,
- * but WITHOUT ANY WARRANTY; without even the implied warranty of
- * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
- * Lesser General Public License for more details.
+* This library is distributed in the hope that it will be useful, but WITHOUT
+* ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+* FOR A PARTICULAR PURPOSE.  See the GNU Lesser General Public License for more
+* details.
  *
- * You should have received a copy of the GNU Lesser General Public
- * License along with this library; if not, write to the Free Software
- * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA
- * 02110-1301  USA
- */
+* You should have received a copy of the GNU Lesser General Public License
+* along with this library; if not, write to the Free Software Foundation, Inc.,
+* 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301  USA
+*/
 
 package sender
 
@@ -52,12 +51,12 @@ type Splunk struct {
 // splunkEvent describes the structure of a Splunk
 // HTTP Event Collector event
 type splunkEvent struct {
-	Time   *time.Time             `json:"time,omitempty"`
-	Host   string                 `json:"host,omitempty"`
-	Index  string                 `json:"index,omitempty"`
-	Source string                 `json:"source,omitempty"`
-	Event  map[string]interface{} `json:"event"`
-	Fields map[string]interface{} `json:"fields,omitempty"`
+	Time   *time.Time     `json:"time,omitempty"`
+	Host   string         `json:"host,omitempty"`
+	Index  string         `json:"index,omitempty"`
+	Source string         `json:"source,omitempty"`
+	Event  map[string]any `json:"event"`
+	Fields map[string]any `json:"fields,omitempty"`
 }
 
 // prepare converts a skogul container into the appropriate
@@ -149,13 +148,16 @@ func (s *Splunk) Send(c *skogul.Container) error {
 
 	var buffer bytes.Buffer
 	for _, event := range events {
-		b, err := json.Marshal(&event)
-		if err != nil {
+		b, marshalerr := json.Marshal(&event)
+		if marshalerr != nil {
 			return fmt.Errorf("failed to marshal JSON data to Splunk: %w", err)
 		}
 		buffer.Write(b)
 	}
-	if err := s.HTTP.sendBytes(buffer.Bytes()); err != nil {
+	// Retries use the HTTP sender's backoff config, since that is where
+	// all other HTTP options for this sender live too.
+	err = s.HTTP.sendBytesRetry(buffer.Bytes())
+	if err != nil {
 		return fmt.Errorf("sendBytes failed: %w", err)
 	}
 

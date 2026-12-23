@@ -6,21 +6,20 @@
  *  - Kristian Lyngstøl <kly@kly.no>
  *  - Håkon Solbjørg <hakon.solbjorg@telenor.com>
  *
- * This library is free software; you can redistribute it and/or
- * modify it under the terms of the GNU Lesser General Public
- * License as published by the Free Software Foundation; either
- * version 2.1 of the License, or (at your option) any later version.
+ * This library is free software; you can redistribute it and/or modify it
+* under the terms of the GNU Lesser General Public License as published by the
+* Free Software Foundation; either version 2.1 of the License, or (at your
+* option) any later version.
  *
- * This library is distributed in the hope that it will be useful,
- * but WITHOUT ANY WARRANTY; without even the implied warranty of
- * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
- * Lesser General Public License for more details.
+* This library is distributed in the hope that it will be useful, but WITHOUT
+* ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+* FOR A PARTICULAR PURPOSE.  See the GNU Lesser General Public License for more
+* details.
  *
- * You should have received a copy of the GNU Lesser General Public
- * License along with this library; if not, write to the Free Software
- * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA
- * 02110-1301  USA
- */
+* You should have received a copy of the GNU Lesser General Public License
+* along with this library; if not, write to the Free Software Foundation, Inc.,
+* 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301  USA
+*/
 package config_test
 
 import (
@@ -535,6 +534,52 @@ func TestFindSuperfluousReceiverConfigProperties(t *testing.T) {
 
 	if superfluousProperties[0] != "superfluousField" {
 		t.Errorf("Expected to find '%s' in the superfluous fields list", "superfluousField")
+	}
+}
+
+// Fields promoted from embedded structs (e.g. RetryConfig in the HTTP
+// sender) are valid top-level config properties and must not be flagged
+// as superfluous.
+func TestNoSuperfluousWarningForPromotedEmbeddedFields(t *testing.T) {
+	rawConfig := []byte(`{
+		"type": "http",
+		"url": "http://localhost:1234",
+		"maxretries": 5,
+		"backoffenabled": false
+	}`)
+
+	var c map[string]any
+	err := json.Unmarshal(rawConfig, &c)
+	if err != nil {
+		t.Error("Failed to parse config")
+	}
+
+	configStruct := reflect.TypeFor[sender.HTTP]()
+	superfluousProperties := config.VerifyOnlyRequiredConfigProps(&c, "senders", "foo", configStruct)
+
+	if len(superfluousProperties) != 0 {
+		t.Errorf("Expected no superfluous properties but got %v", superfluousProperties)
+	}
+}
+
+// Retry settings on a Splunk sender live in its embedded HTTP sender,
+// whose Verify() reports a missing URL - an error Splunk.Verify
+// deliberately ignores, since it fills the URL in itself. The retry
+// settings still have to be validated rather than silently clamped.
+func TestSplunkSenderVerifiesRetrySettings(t *testing.T) {
+	rawConfig := []byte(`{
+	  "senders": {
+	    "splunk": {
+	      "type": "splunk",
+	      "url": "http://localhost:8088/services/collector/event",
+	      "token": "sekrit",
+	      "http": { "maxretries": -1 }
+	    }
+	  }
+	}`)
+
+	if _, err := config.Bytes(rawConfig); err == nil {
+		t.Error("Expected a negative MaxRetries on a Splunk sender to be rejected")
 	}
 }
 

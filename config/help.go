@@ -5,21 +5,20 @@
  * Author(s):
  *  - Kristian Lyngstøl <kly@kly.no>
  *
- * This library is free software; you can redistribute it and/or
- * modify it under the terms of the GNU Lesser General Public
- * License as published by the Free Software Foundation; either
- * version 2.1 of the License, or (at your option) any later version.
+ * This library is free software; you can redistribute it and/or modify it
+* under the terms of the GNU Lesser General Public License as published by the
+* Free Software Foundation; either version 2.1 of the License, or (at your
+* option) any later version.
  *
- * This library is distributed in the hope that it will be useful,
- * but WITHOUT ANY WARRANTY; without even the implied warranty of
- * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
- * Lesser General Public License for more details.
+* This library is distributed in the hope that it will be useful, but WITHOUT
+* ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+* FOR A PARTICULAR PURPOSE.  See the GNU Lesser General Public License for more
+* details.
  *
- * You should have received a copy of the GNU Lesser General Public
- * License along with this library; if not, write to the Free Software
- * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA
- * 02110-1301  USA
- */
+* You should have received a copy of the GNU Lesser General Public License
+* along with this library; if not, write to the Free Software Foundation, Inc.,
+* 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301  USA
+*/
 
 package config
 
@@ -71,16 +70,28 @@ func HelpModule(mmap skogul.ModuleMap, mod string) (Help, error) {
 	return mh, nil
 }
 
-func getFieldDoc(d interface{}) (map[string]FieldDoc, string) {
+func getFieldDoc(d any) (map[string]FieldDoc, string) {
 	fields := make(map[string]FieldDoc)
 	st := reflect.TypeOf(d)
-	if st.Kind() == reflect.Ptr {
+	if st.Kind() == reflect.Pointer {
 		st = st.Elem()
 	}
 
 	for i := 0; i < st.NumField(); i++ {
 		field := st.Field(i)
 		if !unicode.IsUpper(rune(field.Name[0])) {
+			continue
+		}
+		if embeddedType := embeddedStructType(field); embeddedType != nil {
+			// The JSON config parser promotes the fields of
+			// embedded structs to the top level, so document them
+			// at the top level too.
+			embedded, _ := getFieldDoc(reflect.New(embeddedType).Interface())
+			for name, doc := range embedded {
+				if _, ok := fields[name]; !ok {
+					fields[name] = doc
+				}
+			}
 			continue
 		}
 		fielddoc := FieldDoc{}
@@ -92,7 +103,7 @@ func getFieldDoc(d interface{}) (map[string]FieldDoc, string) {
 		} else if typeString != "" {
 			t = typeString
 		}
-		fielddoc.Type = fmt.Sprintf("%s", t)
+		fielddoc.Type = t
 		if doc, ok := field.Tag.Lookup("doc"); ok {
 			fielddoc.Doc = doc
 			if ex, ok := field.Tag.Lookup("example"); ok {

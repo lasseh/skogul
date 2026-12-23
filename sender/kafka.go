@@ -5,21 +5,20 @@
  * Author(s):
  *  - Kristian Lyngstøl <kly@kly.no>
  *
- * This library is free software; you can redistribute it and/or
- * modify it under the terms of the GNU Lesser General Public
- * License as published by the Free Software Foundation; either
- * version 2.1 of the License, or (at your option) any later version.
+ * This library is free software; you can redistribute it and/or modify it
+* under the terms of the GNU Lesser General Public License as published by the
+* Free Software Foundation; either version 2.1 of the License, or (at your
+* option) any later version.
  *
- * This library is distributed in the hope that it will be useful,
- * but WITHOUT ANY WARRANTY; without even the implied warranty of
- * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
- * Lesser General Public License for more details.
+* This library is distributed in the hope that it will be useful, but WITHOUT
+* ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+* FOR A PARTICULAR PURPOSE.  See the GNU Lesser General Public License for more
+* details.
  *
- * You should have received a copy of the GNU Lesser General Public
- * License along with this library; if not, write to the Free Software
- * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA
- * 02110-1301  USA
- */
+* You should have received a copy of the GNU Lesser General Public License
+* along with this library; if not, write to the Free Software Foundation, Inc.,
+* 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301  USA
+*/
 
 package sender
 
@@ -126,6 +125,9 @@ func (k *Kafka) Send(c *skogul.Container) error {
 		}
 		messages = append(messages, km)
 	}
-	err := k.w.WriteMessages(context.Background(), messages...)
-	return err
+	// No skogul-level retry here: kafka-go's Writer already retries
+	// each batch internally (MaxAttempts, default 10) with its own
+	// backoff. With Sync disabled (the default), WriteMessages returns
+	// before delivery and errors are not reported here at all.
+	return k.w.WriteMessages(context.Background(), messages...)
 }

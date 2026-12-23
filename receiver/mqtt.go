@@ -6,21 +6,20 @@
  *  - Kristian Lyngstøl <kly@kly.no>
  *  - Håkon Solbjørg <hakon.solbjorg@telenor.com>
  *
- * This library is free software; you can redistribute it and/or
- * modify it under the terms of the GNU Lesser General Public
- * License as published by the Free Software Foundation; either
- * version 2.1 of the License, or (at your option) any later version.
+* This library is free software; you can redistribute it and/or modify it under
+* the terms of the GNU Lesser General Public License as published by the Free
+* Software Foundation; either version 2.1 of the License, or (at your option)
+* any later version.
  *
- * This library is distributed in the hope that it will be useful,
- * but WITHOUT ANY WARRANTY; without even the implied warranty of
- * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
- * Lesser General Public License for more details.
+* This library is distributed in the hope that it will be useful, but WITHOUT
+* ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+* FOR A PARTICULAR PURPOSE.  See the GNU Lesser General Public License for more
+* details.
  *
- * You should have received a copy of the GNU Lesser General Public
- * License along with this library; if not, write to the Free Software
- * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA
- * 02110-1301  USA
- */
+* You should have received a copy of the GNU Lesser General Public License
+* along with this library; if not, write to the Free Software Foundation, Inc.,
+* 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301  USA
+*/
 
 package receiver
 
@@ -55,7 +54,7 @@ type MQTT struct {
 func appendTopic(container *skogul.Container, topic string) {
 	for _, metric := range container.Metrics {
 		if metric.Metadata == nil {
-			metric.Metadata = make(map[string]interface{})
+			metric.Metadata = make(map[string]any)
 		}
 		metric.Metadata["_mqtt_topic"] = topic
 	}
@@ -64,7 +63,6 @@ func appendTopic(container *skogul.Container, topic string) {
 // Handle a received message.
 func (handler *MQTT) receiver(msg mqtt.Message) {
 	container, err := handler.Handler.H.Parse(msg.Payload())
-
 	if err != nil {
 		mqttLog.WithError(err).Error("Failed to parse payload from MQTT message")
 		return
@@ -78,23 +76,38 @@ func (handler *MQTT) receiver(msg mqtt.Message) {
 	}
 }
 
+// reconnectInterval is how often Start rechecks that the receiver still
+// has a broker connection. Nothing else retries a connect that never
+// succeeded in the first place: the client runs without auto-reconnect,
+// and its connection-lost handler only fires once a connection has been
+// established. Same cadence as that handler uses.
+const reconnectInterval = 5 * time.Second
+
 // Start MQTT receiver.
 func (handler *MQTT) Start() error {
 	handler.mc.MQTTLogs = handler.DisplayMQTTLogs
 	handler.mc.RenewClientID = handler.RenewClientID
-	handler.mc.Init(handler.Broker, handler.Username, handler.Password, handler.ClientID)
+	if err := handler.mc.Init(handler.Broker, handler.Username, handler.Password, handler.ClientID); err != nil {
+		return fmt.Errorf("unable to set up MQTT client: %w", err)
+	}
 	for _, topic := range handler.Topics {
 		handler.mc.Subscribe(topic, handler.receiver)
 	}
 	mqttLog.WithField("address", handler.Broker).Debug("Starting MQTT receiver")
-	handler.mc.Connect()
-	// Note that handler.listen() DOES return, because it only sets up
-	// subscriptions. This sillyness is to satisfy the requirement that
-	// Start() never returns. It should PROBABLY be more sensible.
-	timer := time.NewTicker(10 * time.Second)
-	for range timer.C {
+	// Connect() establishes the subscriptions and returns immediately
+	// once the client is connected, so this doubles as the supervisor
+	// that satisfies the requirement that Start() never returns. It
+	// covers the two cases the connection-lost handler never sees: a
+	// broker that is down at startup, and a connect that timed out and
+	// was aborted.
+	timer := time.NewTicker(reconnectInterval)
+	defer timer.Stop()
+	for {
+		if err := handler.mc.Connect(); err != nil {
+			mqttLog.WithError(err).Errorf("Failed to connect to MQTT broker, retrying in %v", reconnectInterval)
+		}
+		<-timer.C
 	}
-	return fmt.Errorf("unreachable")
 }
 
 // Verify makes sure required configuration options are set
