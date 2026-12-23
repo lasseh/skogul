@@ -26,6 +26,8 @@ package parser
 
 import (
 	"encoding/json"
+	"fmt"
+	"slices"
 
 	"github.com/telenornms/skogul"
 )
@@ -38,6 +40,9 @@ type SkogulJSON struct{}
 func (x SkogulJSON) Parse(b []byte) (*skogul.Container, error) {
 	container := skogul.Container{}
 	err := json.Unmarshal(b, &container)
+	if slices.Contains(container.Metrics, nil) {
+		return nil, fmt.Errorf("a metric is null")
+	}
 	return &container, err
 }
 
