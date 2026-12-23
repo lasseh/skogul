@@ -63,3 +63,18 @@ func TestGOB(t *testing.T) {
 		t.FailNow()
 	}
 }
+
+func TestGOBMetric(t *testing.T) {
+	var p skogul.Parser = parser.Auto["gobmetric"].Alloc().(skogul.Parser)
+	b, err := encoder.GOB{}.EncodeMetric(&skogul.Metric{Metadata: map[string]any{"key": "value"}})
+	if err != nil {
+		t.Fatalf("encoding failed: %v", err)
+	}
+	c, err := p.Parse(b)
+	if err != nil {
+		t.Fatalf("Parse failed: %v", err)
+	}
+	if len(c.Metrics) != 1 || c.Metrics[0].Metadata["key"] != "value" {
+		t.Errorf("wrong container: %v", c)
+	}
+}

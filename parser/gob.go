@@ -42,8 +42,8 @@ func (x GOB) Parse(b []byte) (*skogul.Container, error) {
 
 type GOBMetric struct{}
 
-// parses the bytes.buffer to skogul metrics and wraps in a container.
-func (x GOBMetric) ParseMetric(b []byte) (*skogul.Container, error) {
+// Parse reads a single metric and wraps it in a container.
+func (x GOBMetric) Parse(b []byte) (*skogul.Container, error) {
 	container := skogul.Container{}
 	metric := skogul.Metric{}
 	z := bytes.NewBuffer(b)
