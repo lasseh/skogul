@@ -181,3 +181,15 @@ func TestHUWtoDBMNegative(t *testing.T) {
 		t.Errorf("Failed to compute correct 'dbm' field. Got: %f. Expected: %f", v, expect)
 	}
 }
+
+func TestHUWtoDBMAfterError(t *testing.T) {
+	conv := transformer.HuWtoDBM{Source: "uW"}
+	bad := skogul.Container{Metrics: []*skogul.Metric{{Data: map[string]any{"uW": "text"}}}}
+	if err := conv.Transform(&bad); err == nil {
+		t.Errorf("no error for a value that isn't a float")
+	}
+	good := skogul.Container{Metrics: []*skogul.Metric{{Data: map[string]any{"uW": 35.0}}}}
+	if err := conv.Transform(&good); err != nil {
+		t.Errorf("the error from an earlier container came back: %v", err)
+	}
+}
