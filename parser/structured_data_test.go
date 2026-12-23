@@ -182,3 +182,24 @@ func TestStructuredDataOnDataset(t *testing.T) {
 		return
 	}
 }
+
+func TestStructuredDataParseOddValues(t *testing.T) {
+	for in, want := range map[string]string{
+		`[id a= b="2"]`:             ``,
+		`[id a=5 b="2"]`:            `5`,
+		`[id a=5000 b="2"]`:         `5000`,
+		`[id a="1" c=\]\] b="2"]`:   `1`,
+		`[id a="" b="2"]`:           ``,
+		`[id a=\x\y\z\w\v\u b="2"]`: `xyzwvu`,
+	} {
+		p := parser.StructuredData{}
+		c, err := p.Parse([]byte(in))
+		if err != nil {
+			t.Errorf("%s: %v", in, err)
+			continue
+		}
+		if data := c.Metrics[0].Data; data["a"] != want || data["b"] != "2" {
+			t.Errorf("%s: wanted a to be %q and b to be 2, got %v", in, want, data)
+		}
+	}
+}
