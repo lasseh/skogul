@@ -24,6 +24,7 @@
 package sender
 
 import (
+	"fmt"
 	"runtime"
 	"sync"
 
@@ -85,6 +86,17 @@ func (de *Detacher) Send(c *skogul.Container) error {
 	return nil
 }
 
+// Verify checks that there is someone to send to
+func (de *Detacher) Verify() error {
+	if de.Next.Name == "" {
+		return skogul.MissingArgument("Next")
+	}
+	if de.Depth < 0 {
+		return fmt.Errorf("Depth must not be negative, got %d", de.Depth)
+	}
+	return nil
+}
+
 /*
 Fanout sender implements a worker pool for passing data on. This SHOULD be
 unnecessary, as the receiver should ideally do this for us (e.g.: the
@@ -126,6 +138,17 @@ func (fo *Fanout) Send(c *skogul.Container) error {
 	})
 	x := <-fo.workers
 	x <- c
+	return nil
+}
+
+// Verify checks that there is someone to send to
+func (fo *Fanout) Verify() error {
+	if fo.Next.Name == "" {
+		return skogul.MissingArgument("Next")
+	}
+	if fo.Workers < 0 {
+		return fmt.Errorf("Workers must not be negative, got %d", fo.Workers)
+	}
 	return nil
 }
 

@@ -1,0 +1,5 @@
+{
+	"senders": {
+		"x": { "type": "fanout", "next": "null", "workers": -1 }
+	}
+}

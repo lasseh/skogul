@@ -1,0 +1,5 @@
+{
+	"senders": {
+		"x": { "type": "detacher", "next": "null", "depth": -1 }
+	}
+}

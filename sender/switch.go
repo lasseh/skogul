@@ -124,3 +124,14 @@ func (sw *Switch) Send(c *skogul.Container) error {
 	}
 	return errors.Join(errs...)
 }
+
+// Verify checks that every match has someone to send to. Default is allowed
+// to be missing.
+func (sw *Switch) Verify() error {
+	for i, mp := range sw.Map {
+		if mp.Next == nil {
+			return fmt.Errorf("entry %d in Map has no Next", i+1)
+		}
+	}
+	return nil
+}

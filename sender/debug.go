@@ -84,6 +84,14 @@ func (sl *Sleeper) Send(c *skogul.Container) error {
 	return sl.Next.S.Send(c)
 }
 
+// Verify checks that there is someone to send to
+func (sl *Sleeper) Verify() error {
+	if sl.Next.Name == "" {
+		return skogul.MissingArgument("Next")
+	}
+	return nil
+}
+
 /*
 ForwardAndFail sender will pass the container to the Next sender, but
 always returns an error. The use-case for this is to allow the fallback
@@ -108,6 +116,14 @@ func (faf *ForwardAndFail) Send(c *skogul.Container) error {
 		return fmt.Errorf("forced failure")
 	}
 	return err
+}
+
+// Verify checks that there is someone to send to
+func (faf *ForwardAndFail) Verify() error {
+	if faf.Next.Name == "" {
+		return skogul.MissingArgument("Next")
+	}
+	return nil
 }
 
 // ErrDiverter calls the Next sender, but if it fails, it will convert the
@@ -141,6 +157,17 @@ func (ed *ErrDiverter) Send(c *skogul.Container) error {
 	}
 	if ed.RetErr {
 		return err
+	}
+	return nil
+}
+
+// Verify checks that there is someone to send both data and errors to
+func (ed *ErrDiverter) Verify() error {
+	if ed.Next.Name == "" {
+		return skogul.MissingArgument("Next")
+	}
+	if ed.Err.Name == "" {
+		return skogul.MissingArgument("Err")
 	}
 	return nil
 }

@@ -26,6 +26,8 @@ package sender
 import (
 	"errors"
 	"fmt"
+	"slices"
+
 	"github.com/telenornms/skogul"
 )
 
@@ -68,6 +70,22 @@ func (fb *Fallback) Send(c *skogul.Container) error {
 	return fmt.Errorf("no valid senders left, last error from sender %s: %w", last, err)
 }
 
+// Verify checks that there is something to fall back to
+func (fb *Fallback) Verify() error {
+	return verifyNext(fb.Next)
+}
+
+// verifyNext is Verify for a sender with a list of senders.
+func verifyNext(next []*skogul.SenderRef) error {
+	if len(next) == 0 {
+		return skogul.MissingArgument("Next")
+	}
+	if slices.Contains(next, nil) {
+		return errors.New("one of the senders in Next is null")
+	}
+	return nil
+}
+
 // Dupe sender executes all provided senders in turn.
 type Dupe struct {
 	Next []*skogul.SenderRef `doc:"List of senders that will receive metrics, in order."`
@@ -86,6 +104,11 @@ func (dp *Dupe) Send(c *skogul.Container) error {
 		}
 	}
 	return errors.Join(errs...)
+}
+
+// Verify checks that there is someone to send to
+func (dp *Dupe) Verify() error {
+	return verifyNext(dp.Next)
 }
 
 // logLog logs to a log. Loggingly.
