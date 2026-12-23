@@ -28,10 +28,12 @@ package config
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 
 	"github.com/sirupsen/logrus"
@@ -657,9 +659,34 @@ func identifyReceivers(c *Config) {
 	}
 }
 
+// findNull returns an error if a module is null, which is valid JSON.
+func findNull[T any](family string, items map[string]*T) error {
+	for name, item := range items {
+		if item == nil {
+			return fmt.Errorf("%s `%s' is null", family, name)
+		}
+	}
+	return nil
+}
+
 // secondPass accepts a parsed configuration as input and resolves the
 // references in it, and verifies basic integrity.
 func secondPass(c *Config) (*Config, error) {
+	if err := errors.Join(
+		findNull("handler", c.Handlers),
+		findNull("receiver", c.Receivers),
+		findNull("sender", c.Senders),
+		findNull("parser", c.Parsers),
+		findNull("encoder", c.Encoders),
+		findNull("transformer", c.Transformers),
+	); err != nil {
+		return nil, err
+	}
+	for name, h := range c.Handlers {
+		if slices.Contains(h.Transformers, nil) {
+			return nil, fmt.Errorf("a transformer for handler `%s' is null", name)
+		}
+	}
 	skogul.Identity = make(map[any]string)
 	identifyReceivers(c)
 	if err := resolveSenders(c); err != nil {

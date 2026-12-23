@@ -1,0 +1,9 @@
+{
+  "handlers": {
+    "x": {
+      "parser": "skogul",
+      "transformers": [ null ],
+      "sender": "debug"
+    }
+  }
+}

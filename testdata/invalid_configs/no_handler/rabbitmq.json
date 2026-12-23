@@ -1,0 +1,10 @@
+{
+  "receivers": {
+    "x": {
+      "type": "rabbitmq",
+      "username": "user",
+      "password": "password",
+      "queue": "queue"
+    }
+  }
+}
