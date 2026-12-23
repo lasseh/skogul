@@ -134,3 +134,34 @@ func TestCast_config(t *testing.T) {
 		}
 	}`)
 }
+
+func TestCast_floatToInt(t *testing.T) {
+	for _, test := range []struct {
+		in   any
+		want int
+	}{
+		{1500000.0, 1500000},
+		{-1500000.0, -1500000},
+		{1234567.89, 1234567},
+		{float32(1500000), 1500000},
+		{0.00000015, 0},
+	} {
+		c := skogul.Container{Metrics: []*skogul.Metric{{
+			Metadata: map[string]any{"m": test.in},
+			Data:     map[string]any{"d": test.in},
+		}}}
+		cast := transformer.Cast{MetadataInts: []string{"m"}, DataInts: []string{"d"}}
+		if err := cast.Transform(&c); err != nil {
+			t.Errorf("%v: %v", test.in, err)
+			continue
+		}
+		if m, d := c.Metrics[0].Metadata["m"], c.Metrics[0].Data["d"]; m != test.want || d != test.want {
+			t.Errorf("%v: wanted %d, got metadata %v and data %v", test.in, test.want, m, d)
+		}
+	}
+	c := skogul.Container{Metrics: []*skogul.Metric{{Data: map[string]any{"d": 1e300}}}}
+	cast := transformer.Cast{DataInts: []string{"d"}}
+	if err := cast.Transform(&c); err == nil {
+		t.Errorf("1e300 does not fit in an int, but was cast to %v", c.Metrics[0].Data["d"])
+	}
+}
