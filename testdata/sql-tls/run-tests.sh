@@ -81,6 +81,38 @@ test_receiver() {
     fi
 }
 
+post_metric() {
+    # -q: a retry from ~/.curlrc would hide that the first try got stuck
+    curl -q -s -o /dev/null -w "%{http_code}" --max-time 15 -X POST -H "Content-Type: application/json" \
+        -d '{"metrics":[{"timestamp":"2024-01-01T00:00:00Z","metadata":{"host":"test"},"data":{"metric_name":"test","value":1}}]}' \
+        "http://localhost:$1/" 2>/dev/null || true
+}
+
+# A database that keeps the connection but stops answering: the sender has
+# to give up on it, and work again once the database is back.
+test_stalled() {
+    local name=$1 port=$2 service=$3 config=$4
+    echo "$config" >/tmp/skogul-test.json
+    timeout 60 "$SKOGUL" -f /tmp/skogul-test.json &>/dev/null &
+    local pid=$!
+    sleep 2
+
+    local before stalled after
+    before=$(post_metric "$port")
+    $COMPOSE pause "$service" 2>/dev/null
+    stalled=$(post_metric "$port")
+    $COMPOSE unpause "$service" 2>/dev/null
+    after=$(post_metric "$port")
+    kill $pid 2>/dev/null
+    wait $pid 2>/dev/null || true
+
+    if [[ $before == 2* && $stalled == [45]* && $after == 2* ]]; then
+        pass "$name"
+    else
+        fail "$name (HTTP $before before, $stalled while paused, $after after)"
+    fi
+}
+
 log "Generating certificates..."
 (cd certs && ./generate-certs.sh)
 cp certs/rsa/*.pem certs/
@@ -121,6 +153,10 @@ test_sender "PostgreSQL wrong-cert" 18093 "$(gen_sender_config postgres 18093 'h
 
 test_receiver "MySQL receiver" "$(gen_receiver_config mysql 'testuser@tcp(localhost:3306)/skogul_test?parseTime=true' "$MTLS")"
 test_receiver "PostgreSQL receiver" "$(gen_receiver_config postgres 'host=localhost user=testuser dbname=skogul_test' "$MTLS")"
+
+STALLED="$MTLS"',"timeout":"2s"'
+test_stalled "MySQL stalled" 18085 mysql "$(gen_sender_config mysql 18085 'testuser@tcp(localhost:3306)/skogul_test' "$STALLED")"
+test_stalled "PostgreSQL stalled" 18095 postgres "$(gen_sender_config postgres 18095 'host=localhost user=testuser dbname=skogul_test' "$STALLED")"
 
 echo ""
 echo "Results: $PASSED passed, $FAILED failed"
