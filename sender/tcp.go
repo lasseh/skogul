@@ -49,7 +49,7 @@ type TCP struct {
 	MaxRetries   int               `doc:"Maximum number of retries if sending fails, defaults to 1. Should be at least 1 to account for closed connections. Set to -1 to disable retries."`
 	Encoder      skogul.EncoderRef `doc:"Encoder to use. Defaults to JSON-encoding."`
 	DialTimeout  skogul.Duration   `doc:"Timeout for dialing. Includes DNS lookups and tcp connect."`
-	WriteTimeout skogul.Duration   `doc:"Write timeout. Strongly advised to set this to single-digit seconds."`
+	WriteTimeout skogul.Duration   `doc:"Write timeout. Strongly advised to set this to single-digit seconds. The default is no timeout."`
 	KeepAlive    skogul.Duration   `doc:"Keepalive timer for TCP."`
 	Delimiter    []byte            `doc:"Optional delimiter, base64-encoded. Appended after every message. Should match delimiter of any encoder as well, possibly."`
 	Threads      int               `doc:"Number of threads to start up, matches number of max connection held open. Currently used in round-robin...ish, until one thread blocks, then the others pick up the slack."`
@@ -127,8 +127,10 @@ func (w *tcpWorker) handle(m tcpMessage) error {
 			return fmt.Errorf("unable to connect to %s: %w", w.address, err)
 		}
 	}
-	if err := w.conn.SetWriteDeadline(time.Now().Add(w.wt)); err != nil {
-		return fmt.Errorf("failed to set deadline: %w", err)
+	if w.wt > 0 {
+		if err := w.conn.SetWriteDeadline(time.Now().Add(w.wt)); err != nil {
+			return fmt.Errorf("failed to set deadline: %w", err)
+		}
 	}
 	if err := w.write(m.b); err != nil {
 		return fmt.Errorf("regular write: %w", err)
