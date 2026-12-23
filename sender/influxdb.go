@@ -43,6 +43,10 @@ import (
 
 var influxLog = skogul.Logger("sender", "influxdb")
 
+// measurementReplacer escapes a measurement name. An equal sign is fine
+// there, unlike in tags and field names.
+var measurementReplacer = strings.NewReplacer(" ", "\\ ", ",", "\\,", "\n", "\\n")
+
 /*
 InfluxDB posts data to the provided URL and measurement, using the InfluxDB
 line format over HTTP.
@@ -122,7 +126,8 @@ func (idb *InfluxDB) Send(c *skogul.Container) error {
 		if idb.ConvertIntToFloat {
 			influxLog.Warn("Influx sender is configured with 'ConvertIntToFloat'. This will convert *all* integers to floats.")
 		}
-		idb.replacer = strings.NewReplacer("\\", "\\\\", " ", "\\ ", ",", "\\,", "=", "\\=")
+		// There is no way to escape a newline, so write it as \n
+		idb.replacer = strings.NewReplacer("\\", "\\\\", " ", "\\ ", ",", "\\,", "=", "\\=", "\n", "\\n")
 		if idb.Timeout.Duration == 0 {
 			idb.Timeout.Duration = 20 * time.Second
 		}
@@ -162,7 +167,7 @@ func (idb *InfluxDB) Send(c *skogul.Container) error {
 		if idb.MeasurementFromMetadata != "" {
 			measure, ok := m.Metadata[idb.MeasurementFromMetadata].(string)
 			if ok {
-				measurement = measure
+				measurement = measurementReplacer.Replace(measure)
 			}
 			// The reason this isn't an else-if is because now
 			// it also catches the scenario where the type cast
