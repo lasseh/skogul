@@ -70,7 +70,7 @@ type HTTP struct {
 // httpStats contains the internal stats of the HTTP receiver.
 type httpStats struct {
 	Received      uint64 // Number of valid received HTTP request
-	NoData        uint64 // If Content-Length is zero
+	NoData        uint64 // If the body is empty
 	ReadFailed    uint64 // Number of read failures of http request body
 	HandlerErrors uint64 // Number of errors from upstream handlers
 	Sent          uint64 // Number of sent skogul.Containers
@@ -142,16 +142,14 @@ func (rcvr receiver) handle(w http.ResponseWriter, r *http.Request) (int, error)
 	}
 
 	atomic.AddUint64(&rcvr.settings.stats.Received, 1)
-	if r.ContentLength == 0 {
-		atomic.AddUint64(&rcvr.settings.stats.NoData, 1)
-		return 400, fmt.Errorf("no body in HTTP request")
-	}
-
-	b := make([]byte, r.ContentLength)
-
-	if _, err := io.ReadFull(r.Body, b); err != nil {
+	b, err := io.ReadAll(r.Body)
+	if err != nil {
 		atomic.AddUint64(&rcvr.settings.stats.ReadFailed, 1)
 		return 400, fmt.Errorf("read error on http body: %w", err)
+	}
+	if len(b) == 0 {
+		atomic.AddUint64(&rcvr.settings.stats.NoData, 1)
+		return 400, fmt.Errorf("no body in HTTP request")
 	}
 
 	if err := rcvr.Handler.Handle(b); err != nil {

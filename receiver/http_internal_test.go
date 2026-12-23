@@ -24,6 +24,7 @@
 package receiver
 
 import (
+	"io"
 	"net/http/httptest"
 	"strings"
 	"testing"
@@ -33,7 +34,7 @@ import (
 	"github.com/telenornms/skogul/sender"
 )
 
-func httpAnswer(t *testing.T, s skogul.Sender, body string) *httptest.ResponseRecorder {
+func httpAnswer(t *testing.T, s skogul.Sender, body io.Reader) *httptest.ResponseRecorder {
 	t.Helper()
 	h := skogul.Handler{Sender: s}
 	if err := h.SetParser(parser.JSON{}); err != nil {
@@ -41,7 +42,7 @@ func httpAnswer(t *testing.T, s skogul.Sender, body string) *httptest.ResponseRe
 	}
 	w := httptest.NewRecorder()
 	r := receiver{Handler: &h, settings: &HTTP{stats: &httpStats{}}}
-	r.ServeHTTP(w, httptest.NewRequest("POST", "/", strings.NewReader(body)))
+	r.ServeHTTP(w, httptest.NewRequest("POST", "/", body))
 	return w
 }
 
@@ -62,10 +63,24 @@ func TestHTTPStatus(t *testing.T) {
 		"sender fails": {fails, good, 502, `{"Message":"sender failed"}`},
 	} {
 		t.Run(name, func(t *testing.T) {
-			w := httpAnswer(t, c.sender, c.body)
+			w := httpAnswer(t, c.sender, strings.NewReader(c.body))
 			if w.Code != c.code || !strings.Contains(w.Body.String(), c.answer) {
 				t.Errorf("got %d %q, want %d and %q", w.Code, w.Body, c.code, c.answer)
 			}
 		})
+	}
+}
+
+// A chunked request doesn't say how long it is.
+func TestHTTPUnknownLength(t *testing.T) {
+	for body, code := range map[string]int{
+		`{"metrics":[{"timestamp":"2026-12-23T12:00:00Z","data":{"a":1}}]}`: 204,
+		"": 400,
+	} {
+		// httptest only knows the length of the readers it knows
+		w := httpAnswer(t, &sender.Null{}, io.MultiReader(strings.NewReader(body)))
+		if w.Code != code {
+			t.Errorf("got %d %q for %q, want %d", w.Code, w.Body, body, code)
+		}
 	}
 }
