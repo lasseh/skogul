@@ -24,6 +24,8 @@
 package parser
 
 import (
+	"bytes"
+
 	"github.com/telenornms/skogul"
 )
 
@@ -37,6 +39,6 @@ func (x Blob) Parse(b []byte) (*skogul.Container, error) {
 	m := skogul.Metric{}
 	container.Metrics[0] = &m
 	container.Metrics[0].Data = make(map[string]interface{})
-	container.Metrics[0].Data["data"] = b
+	container.Metrics[0].Data["data"] = bytes.Clone(b)
 	return &container, nil
 }

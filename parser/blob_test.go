@@ -51,3 +51,16 @@ func TestBlobParse(t *testing.T) {
 		t.Errorf("data[\"data\"] is not %v!", b)
 	}
 }
+
+// The caller can use the buffer again once Parse has returned.
+func TestBlobParse_copy(t *testing.T) {
+	b := []byte("first")
+	c, err := parser.Blob{}.Parse(b)
+	if err != nil {
+		t.Fatalf("Blob.Parse failed: %v", err)
+	}
+	copy(b, "other")
+	if got := c.Metrics[0].Data["data"].([]byte); string(got) != "first" {
+		t.Errorf("the data changed to %q together with the buffer", got)
+	}
+}
