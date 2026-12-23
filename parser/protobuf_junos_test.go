@@ -303,6 +303,25 @@ func TestParseJunosProtobufTelemetryStreamOpticsNegativeInf(t *testing.T) {
 	}
 }
 
+// A packet with a system id and no timestamp used to end Skogul with a
+// nil pointer dereference.
+func TestParseJunosProtobufTelemetryStreamNoTimestamp(t *testing.T) {
+	systemID := "foo"
+	bytes, err := proto.Marshal(&junos_protobuf_telemetry.TelemetryStream{SystemId: &systemID})
+	if err != nil {
+		t.Fatalf("Failed to marshal protobuf message to bytes: %v", err)
+	}
+
+	protobufParser := parser.ProtoBuf{}
+	c, err := protobufParser.Parse(bytes)
+	if err == nil {
+		t.Errorf("Expected an error for a packet without a timestamp, got container %v", c)
+	}
+	if got := protobufParser.GetStats().Data["parse_errors"]; got != uint64(1) {
+		t.Errorf("Expected 1 parse error, got %v", got)
+	}
+}
+
 // A sensor that none of the bundled protos define, as in
 // telenornms/skogul#295: the error should say which extension the packet
 // carries.
