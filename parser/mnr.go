@@ -31,7 +31,6 @@ import (
 	"strings"
 	"sync"
 	"time"
-	"unicode/utf8"
 
 	"github.com/telenornms/skogul"
 )
@@ -122,7 +121,7 @@ func (mnr *MNR) mnrParseLine(data []byte) (*skogul.Metric, error) {
 	timestamp := scanner.Text()
 
 	// MNR might prepend the whole line with +r or +d, so let's handle these
-	if timestamp[:1] == "+" {
+	if strings.HasPrefix(timestamp, "+") {
 		changed := timestamp
 		metric.Metadata["mnr_tag"] = changed
 
@@ -172,6 +171,7 @@ func (mnr *MNR) mnrParseLine(data []byte) (*skogul.Metric, error) {
 		return nil, fmt.Errorf("failed to extract MNR variable value")
 	}
 	val := parseMNRFieldValue(scanner.Text())
+	name := ""
 
 	// Parsing properties
 	for scanner.Scan() {
@@ -181,6 +181,10 @@ func (mnr *MNR) mnrParseLine(data []byte) (*skogul.Metric, error) {
 			continue
 		}
 		key := pair[0]
+		if key == "name" {
+			// Before the type is parsed, as a name can be a number
+			name = pair[1]
+		}
 		parseType := true
 		for _, field := range mnr.ParseAsString {
 			if key == field {
@@ -197,8 +201,8 @@ func (mnr *MNR) mnrParseLine(data []byte) (*skogul.Metric, error) {
 
 	// If we have extracted a 'name' property, that tells us the actual
 	// name of the variable. We'll store this as the field for the value.
-	if mnr.ExtractFieldName && metric.Data["name"] != nil {
-		metric.Data[metric.Data["name"].(string)] = val
+	if mnr.ExtractFieldName && name != "" {
+		metric.Data[name] = val
 	} else {
 		// If the 'name' property didn't exist, write the value to this key.
 		if mnr.DefaultFieldName != "" {
@@ -234,25 +238,12 @@ func mnrSplitLineFunc(data []byte, atEOF bool) (advance int, token []byte, err e
 		return 0, nil, nil
 	}
 
-	advance = 0
-	start := 0
-	for width := 0; start < len(data); start += width {
-		var r rune
-		r, width := utf8.DecodeRune(data[start:])
-		// const separator as a rune instead ?
-		if byte(r) == mnrSeparator {
-			break
-		}
-		start += width
-	}
-	advance = start
-
-	// Cleaner way?
-	// If we're at the end of the data, return the length of the data
-	if start+1 > len(data) {
-		return start, data[:advance], nil
+	i := bytes.IndexByte(data, mnrSeparator)
+	if i < 0 {
+		// We're at the end of the data
+		return len(data), data, nil
 	}
 
-	// Otherwise, we skip the next byte (which is a separator)
-	return start + 1, data[:advance], nil
+	// Skip the separator as well
+	return i + 1, data[:i], nil
 }

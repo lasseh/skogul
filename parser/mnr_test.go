@@ -197,3 +197,18 @@ func BenchmarkMNRParse(b *testing.B) {
 		x.Parse(line)
 	}
 }
+
+func TestMNROddLines(t *testing.T) {
+	p := parser.MNR{ExtractFieldName: true}
+	// The last byte of the code point U+0109 is a tab
+	for _, line := range []string{"ĉ", "1599730066	gĉroup	variable	1	key=1"} {
+		p.Parse([]byte(line))
+	}
+	c, err := p.Parse([]byte("1599730066	gĉroup	variable	5	name=007	key=ĉ"))
+	if err != nil {
+		t.Fatalf("parsing failed: %v", err)
+	}
+	if m := c.Metrics[0]; m.Metadata["group"] != "gĉroup" || m.Data["007"] != int64(5) || m.Data["key"] != "ĉ" {
+		t.Errorf("wrong metric: metadata %v, data %v", m.Metadata, m.Data)
+	}
+}
