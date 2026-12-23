@@ -28,6 +28,7 @@ import (
 	"crypto/tls"
 	"crypto/x509"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -155,6 +156,9 @@ func (rcvr receiver) handle(w http.ResponseWriter, r *http.Request) (int, error)
 
 	if err := rcvr.Handler.Handle(b); err != nil {
 		atomic.AddUint64(&rcvr.settings.stats.HandlerErrors, 1)
+		if errors.Is(err, skogul.ErrSend) {
+			return 502, err
+		}
 		return 400, err
 	}
 
@@ -179,6 +183,10 @@ func (rcvr receiver) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			"requestUri":    r.RequestURI,
 			"ContentLength": r.ContentLength,
 		}).Infof("HTTP request ok")
+	}
+	if errors.Is(err, skogul.ErrSend) {
+		// The rest is about our own setup, and only for the log.
+		err = skogul.ErrSend
 	}
 	answer(w, r, code, err)
 }
