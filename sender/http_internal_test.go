@@ -25,6 +25,8 @@ package sender // required for calling HTTP.init()
 import (
 	"net/http"
 	"testing"
+
+	"github.com/telenornms/skogul"
 )
 
 func TestHttpSenderAlwaysHasContentTypeHeader(t *testing.T) {
@@ -72,5 +74,40 @@ func TestHttpSenderKeepContentTypeHeaderEvenInNonCanonicalizedForm(t *testing.T)
 	}
 	if ht.Headers[http.CanonicalHeaderKey("content-type")] != textPlain {
 		t.Errorf("Content-Type value was '%s' when we expected '%s'", ht.Headers[http.CanonicalHeaderKey("content-type")], textPlain)
+	}
+}
+
+// A certificate that can't be read is refused at startup. If it goes away
+// after that, sending fails, but we stay up.
+func TestHTTPMissingCertificate(t *testing.T) {
+	const missing = "/nonexistent.pem"
+	c := skogul.Container{Metrics: []*skogul.Metric{{Data: map[string]any{"a": 1}}}}
+	for name, options := range map[string]func() *HTTP{
+		"client certificate": func() *HTTP { return &HTTP{Certfile: missing, Keyfile: missing} },
+		"root ca":            func() *HTTP { return &HTTP{RootCA: missing} },
+	} {
+		plain := options()
+		plain.URL = "http://127.0.0.1:1"
+		for kind, s := range map[string]interface {
+			skogul.Sender
+			skogul.Verifier
+		}{
+			"http":   plain,
+			"splunk": &Splunk{URL: "http://127.0.0.1:1", Token: "x", HTTP: options()},
+		} {
+			t.Run(kind+" "+name, func(t *testing.T) {
+				defer func() {
+					if r := recover(); r != nil {
+						t.Errorf("Send crashed: %v", r)
+					}
+				}()
+				if err := s.Verify(); err == nil {
+					t.Error("Verify accepted it")
+				}
+				if err := s.Send(&c); err == nil {
+					t.Error("Send didn't fail")
+				}
+			})
+		}
 	}
 }

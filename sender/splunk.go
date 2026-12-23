@@ -128,8 +128,10 @@ func (e *splunkEvent) MarshalJSON() ([]byte, error) {
 func (s *Splunk) init() {
 	s.HTTP.URL = s.URL
 	s.HTTP.init()
-	s.HTTP.Headers["authorization"] = fmt.Sprintf("Splunk %s", s.Token.Expose())
 	s.ok = s.HTTP.ok
+	if s.ok {
+		s.HTTP.Headers["authorization"] = fmt.Sprintf("Splunk %s", s.Token.Expose())
+	}
 }
 
 // Send sends a skogul container to Splunk HEC
