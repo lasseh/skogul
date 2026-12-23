@@ -155,6 +155,11 @@ func (sq *SQL) init() {
 		sqlLog.WithError(sq.initErr).WithField("driver", sq.Driver).Error("Failed to initialize SQL connection")
 		return
 	}
+	// database/sql keeps two idle connections by default and closes the
+	// rest, so with more callers than that most of them had to connect
+	// anew. Not higher, since the database may have other clients.
+	sq.db.SetMaxIdleConns(20)
+	sq.db.SetConnMaxIdleTime(time.Minute)
 	sq.prep()
 }
 
