@@ -169,8 +169,7 @@ func (cast *Cast) Transform(c *skogul.Container) error {
 					if ok {
 						continue
 					}
-					var tmp int
-					_, err := fmt.Sscanf(fmt.Sprintf("%v", c.Metrics[mi].Data[value]), "%d", &tmp)
+					tmp, err := toInt(c.Metrics[mi].Data[value])
 					if err != nil {
 						return err
 					}
@@ -228,8 +227,7 @@ func (cast *Cast) Transform(c *skogul.Container) error {
 				if ok {
 					continue
 				}
-				var tmp int
-				_, err := fmt.Sscanf(fmt.Sprintf("%v", c.Metrics[mi].Metadata[value]), "%d", &tmp)
+				tmp, err := toInt(c.Metrics[mi].Metadata[value])
 				if err != nil {
 					return err
 				}
@@ -274,6 +272,21 @@ func (cast *Cast) Transform(c *skogul.Container) error {
 		}
 	}
 	return nil
+}
+
+// toInt reads the value as text up to the first character that isn't part
+// of an integer. Floats need care: %v writes 1500000 as 1.5e+06, which
+// reads as 1.
+func toInt(value any) (int, error) {
+	switch f := value.(type) {
+	case float64:
+		value = strconv.FormatFloat(f, 'f', -1, 64)
+	case float32:
+		value = strconv.FormatFloat(float64(f), 'f', -1, 32)
+	}
+	var i int
+	_, err := fmt.Sscanf(fmt.Sprintf("%v", value), "%d", &i)
+	return i, err
 }
 
 // Convers IPv4 or IPv6 to decimals
