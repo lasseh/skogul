@@ -250,3 +250,37 @@ func TestSQL_timeout(t *testing.T) {
 		}
 	}
 }
+
+// Postgres again, but this one finishes the handshake before it goes
+// quiet. lib/pq doesn't look at the context there.
+func TestSQL_postgres_stalled(t *testing.T) {
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatalf("Failed to listen: %v", err)
+	}
+	defer ln.Close()
+	go func() {
+		for {
+			conn, err := ln.Accept()
+			if err != nil {
+				return
+			}
+			defer conn.Close()
+			conn.Read(make([]byte, 1024))
+			conn.Write([]byte("R\x00\x00\x00\x08\x00\x00\x00\x00")) // AuthenticationOk
+			conn.Write([]byte("Z\x00\x00\x00\x05I"))                // ReadyForQuery
+		}
+	}()
+
+	s := sqlSender(t, fmt.Sprintf(`"driver":"postgres","connstr":"host=127.0.0.1 port=%d user=x dbname=skogul sslmode=disable","timeout":"1s","query":"INSERT INTO test VALUES(${name});"`, ln.Addr().(*net.TCPAddr).Port))
+	done := make(chan error, 1)
+	go func() { done <- s.Send(getValidContainer()) }()
+	select {
+	case err := <-done:
+		if err == nil {
+			t.Error("SQL.Send succeeded against a database that stopped answering")
+		}
+	case <-time.After(5 * time.Second):
+		t.Error("SQL.Send still waiting after 5s with a timeout of 1s")
+	}
+}
