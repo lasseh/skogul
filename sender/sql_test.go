@@ -52,6 +52,7 @@ package sender_test
 import (
 	"fmt"
 	"net"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -282,5 +283,54 @@ func TestSQL_postgres_stalled(t *testing.T) {
 		}
 	case <-time.After(5 * time.Second):
 		t.Error("SQL.Send still waiting after 5s with a timeout of 1s")
+	}
+}
+
+// With a limit on the connections, the sends that find them all in use wait
+// for one. The database here says nothing, so none is handed on.
+func TestSQL_maxconns(t *testing.T) {
+	const senders = 10
+	for conf, want := range map[string]int32{
+		"":              senders,
+		`"maxconns":2,`: 2,
+	} {
+		ln, err := net.Listen("tcp", "127.0.0.1:0")
+		if err != nil {
+			t.Fatalf("Failed to listen: %v", err)
+		}
+		defer ln.Close()
+		var conns atomic.Int32
+		go func() {
+			for {
+				conn, err := ln.Accept()
+				if err != nil {
+					return
+				}
+				defer conn.Close()
+				conns.Add(1)
+			}
+		}()
+
+		s := sqlSender(t, fmt.Sprintf(`"driver":"postgres",%s"connstr":"host=127.0.0.1 port=%d user=x dbname=skogul sslmode=disable","timeout":"2s","query":"INSERT INTO test VALUES(${name});"`, conf, ln.Addr().(*net.TCPAddr).Port))
+		done := make(chan error, senders)
+		for range senders {
+			go func() { done <- s.Send(getValidContainer()) }()
+		}
+		time.Sleep(time.Second)
+		if got := conns.Load(); got != want {
+			t.Errorf("%d sends at once with %q opened %d connections, want %d", senders, conf, got, want)
+		}
+		for range senders {
+			if err := <-done; err == nil {
+				t.Error("SQL.Send succeeded against a database that says nothing")
+			}
+		}
+	}
+}
+
+func TestSQL_maxconns_negative(t *testing.T) {
+	s := sender.SQL{ConnStr: "x", Query: "x", Driver: "postgres", MaxConns: -1}
+	if err := s.Verify(); err == nil {
+		t.Error("Verify accepted a negative MaxConns")
 	}
 }
