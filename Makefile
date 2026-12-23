@@ -10,7 +10,8 @@ VERSION_NO = $(shell echo ${GIT_DESCRIBE} | sed s/[v-]//g)
 OS := $(shell uname -s | tr A-Z a-z)
 ARCH := $(shell uname -m)
 
-skogul: $(wildcard *.go */*.go */*/*.go)
+# Always run go build, it knows better than make what has changed.
+skogul:
 	@echo 🤸 go build !
 	@CGO_ENABLED=0 go build -ldflags "-X main.versionNo=${VERSION_NO}" -o skogul ./cmd/skogul
 
@@ -244,4 +245,4 @@ help:
 	@echo " - fmtfix - Runs gofmt -d -s -w, excluding generated code (e.g.: fix formating)"
 	@echo " - covergui - Run tests, track test coverage and open coverage analysis in browser"
 
-.PHONY: all clean check checkconfigs test test-sql-tls bench help install rpm release FORCE
+.PHONY: skogul all clean check checkconfigs test test-sql-tls bench help install rpm release FORCE
