@@ -24,10 +24,16 @@
 package sender_test
 
 import (
+	"io"
+	"net/http"
+	"net/http/httptest"
 	"testing"
+	"time"
 
 	log "github.com/sirupsen/logrus"
+	"github.com/telenornms/skogul"
 	"github.com/telenornms/skogul/config"
+	"github.com/telenornms/skogul/sender"
 )
 
 func TestInfluxDB(t *testing.T) {
@@ -95,5 +101,38 @@ func TestInfluxDB_fail(t *testing.T) {
 }`)); err == nil {
 		t.Errorf("Loaded config despite it being invalid.")
 		return
+	}
+}
+
+func TestInfluxDBEscape(t *testing.T) {
+	var body string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		b, _ := io.ReadAll(r.Body)
+		body = string(b)
+	}))
+	defer srv.Close()
+	now := time.Unix(1, 0)
+	send := func(s *sender.InfluxDB, meta, data map[string]any) string {
+		t.Helper()
+		c := skogul.Container{Metrics: []*skogul.Metric{{Time: &now, Metadata: meta, Data: data}}}
+		if err := s.Send(&c); err != nil {
+			t.Fatalf("Send failed: %v", err)
+		}
+		return body
+	}
+
+	s := &sender.InfluxDB{URL: srv.URL, MeasurementFromMetadata: "name"}
+	got := send(s, map[string]any{"name": "a b,c\nd"}, map[string]any{"x\ny": int64(1)})
+	want := `a\ b\,c\nd,name=a\ b\,c\nd x\ny=1i 1000000000` + "\n"
+	if got != want {
+		t.Errorf("wanted\n%s, got\n%s", want, got)
+	}
+
+	// Written by whoever made the configuration, so not ours to change
+	s = &sender.InfluxDB{URL: srv.URL, Measurement: "cpu,site=here"}
+	got = send(s, nil, map[string]any{"x": int64(1)})
+	want = "cpu,site=here x=1i 1000000000\n"
+	if got != want {
+		t.Errorf("wanted\n%s, got\n%s", want, got)
 	}
 }
