@@ -2,11 +2,15 @@ package sender_test
 
 import (
 	"bufio"
+	"errors"
 	"fmt"
 	"net"
+	"strings"
 	"testing"
 	"time"
 
+	"github.com/nats-io/nats.go"
+	"github.com/telenornms/skogul"
 	"github.com/telenornms/skogul/config"
 	"github.com/telenornms/skogul/sender"
 )
@@ -102,5 +106,27 @@ func TestNatsNoPasswordWithoutTLS(t *testing.T) {
 			case <-time.After(300 * time.Millisecond):
 			}
 		})
+	}
+}
+
+func TestNatsOddMetrics(t *testing.T) {
+	url, lines := fakeNats(t, `{"max_payload":100}`)
+	s := &sender.Nats{Servers: url, Subject: "test", SubjectAppend: []string{"vlan"}}
+	big := &skogul.Metric{Data: map[string]any{"text": strings.Repeat("x", 100)}}
+	small := &skogul.Metric{Metadata: map[string]any{"vlan": 100}, Data: map[string]any{"a": 1}}
+	err := s.Send(&skogul.Container{Metrics: []*skogul.Metric{big, small}})
+	if !errors.Is(err, nats.ErrMaxPayload) {
+		t.Errorf("wanted an error for the metric that is too large, got: %v", err)
+	}
+	timeout := time.After(5 * time.Second)
+	for {
+		select {
+		case line := <-lines:
+			if strings.HasPrefix(line, "PUB test.100 ") {
+				return
+			}
+		case <-timeout:
+			t.Fatalf("the other metric was not published on test.100")
+		}
 	}
 }

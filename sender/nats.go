@@ -24,6 +24,7 @@ package sender
 
 import (
 	"crypto/tls"
+	"errors"
 	"fmt"
 	"strings"
 	"sync"
@@ -161,18 +162,20 @@ func (n *Nats) Send(c *skogul.Container) error {
 	if n.initError != nil {
 		return n.initError
 	}
+	var errs []error
 	for i, m := range c.Metrics {
 		subject := n.Subject
 		// Append metadata fields to subject.
 		for _, value := range n.SubjectAppend {
-			if appSubject, ok := m.Metadata[value]; ok {
-				if appSubject.(string) == "" {
+			if field, ok := m.Metadata[value]; ok {
+				appSubject := fmt.Sprint(field)
+				if appSubject == "" {
 					continue
 				}
-				if !strings.HasPrefix(appSubject.(string), ".") {
-					appSubject = "." + appSubject.(string)
+				if !strings.HasPrefix(appSubject, ".") {
+					appSubject = "." + appSubject
 				}
-				subject = subject + appSubject.(string)
+				subject = subject + appSubject
 			}
 		}
 
@@ -182,7 +185,12 @@ func (n *Nats) Send(c *skogul.Container) error {
 			natsLog.WithError(err).Debugf("Metadata of incorrect metric: %v", m.Metadata)
 			continue
 		}
-		n.natsCon.Publish(subject, b)
+		if err := n.natsCon.Publish(subject, b); err != nil {
+			errs = append(errs, fmt.Errorf("unable to publish on %s: %w", subject, err))
+		}
+	}
+	if len(errs) > 0 {
+		return errors.Join(errs...)
 	}
 
 	return n.natsCon.LastError()
