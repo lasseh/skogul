@@ -24,6 +24,7 @@ package sender
 
 import (
 	"crypto/tls"
+	"errors"
 	"fmt"
 	"strings"
 	"sync"
@@ -91,34 +92,37 @@ func (n *Nats) init() error {
 		*n.conOpts = append(*n.conOpts, nats.UserCredentials(n.UserCreds))
 	}
 
+	// Any of these means that TLS is expected
+	useTLS := n.TLSClientKey != "" || n.TLSClientCert != "" || n.TLSCACert != "" || n.Insecure
+
 	// Plain text passwords
 	if n.Username != "" && n.Password != "" {
-		if n.TLSClientKey != "" {
+		if !useTLS && !strings.Contains(n.Servers, "tls://") {
 			natsLog.Warnf("Using plain text password over a non encrypted transport!")
 		}
 		*n.conOpts = append(*n.conOpts, nats.UserInfo(n.Username, n.Password))
 	}
 
 	// TLS authentication
-	if n.TLSClientKey != "" && n.TLSClientCert != "" {
-		cert, err := tls.LoadX509KeyPair(n.TLSClientCert, n.TLSClientKey)
-		if err != nil {
-			n.initError = fmt.Errorf("error parsing X509 certificate/key pair: %v", err)
-		}
-
+	if useTLS {
 		cp, err := skogul.GetCertPool(n.TLSCACert)
 		if err != nil {
-			n.initError = fmt.Errorf("failed to initialize root CA pool")
+			n.initError = fmt.Errorf("failed to initialize root CA pool: %w", err)
+			return n.initError
 		}
-
-		if n.initError == nil {
-			config := &tls.Config{
-				InsecureSkipVerify: n.Insecure,
-				Certificates:       []tls.Certificate{cert},
-				RootCAs:            cp,
+		config := &tls.Config{
+			InsecureSkipVerify: n.Insecure,
+			RootCAs:            cp,
+		}
+		if n.TLSClientKey != "" || n.TLSClientCert != "" {
+			cert, err := tls.LoadX509KeyPair(n.TLSClientCert, n.TLSClientKey)
+			if err != nil {
+				n.initError = fmt.Errorf("error parsing X509 certificate/key pair: %w", err)
+				return n.initError
 			}
-			*n.conOpts = append(*n.conOpts, nats.Secure(config))
+			config.Certificates = []tls.Certificate{cert}
 		}
+		*n.conOpts = append(*n.conOpts, nats.Secure(config))
 	}
 
 	// NKey auth
@@ -158,18 +162,20 @@ func (n *Nats) Send(c *skogul.Container) error {
 	if n.initError != nil {
 		return n.initError
 	}
+	var errs []error
 	for i, m := range c.Metrics {
 		subject := n.Subject
 		// Append metadata fields to subject.
 		for _, value := range n.SubjectAppend {
-			if appSubject, ok := m.Metadata[value]; ok {
-				if appSubject.(string) == "" {
+			if field, ok := m.Metadata[value]; ok {
+				appSubject := fmt.Sprint(field)
+				if appSubject == "" {
 					continue
 				}
-				if !strings.HasPrefix(appSubject.(string), ".") {
-					appSubject = "." + appSubject.(string)
+				if !strings.HasPrefix(appSubject, ".") {
+					appSubject = "." + appSubject
 				}
-				subject = subject + appSubject.(string)
+				subject = subject + appSubject
 			}
 		}
 
@@ -179,7 +185,12 @@ func (n *Nats) Send(c *skogul.Container) error {
 			natsLog.WithError(err).Debugf("Metadata of incorrect metric: %v", m.Metadata)
 			continue
 		}
-		n.natsCon.Publish(subject, b)
+		if err := n.natsCon.Publish(subject, b); err != nil {
+			errs = append(errs, fmt.Errorf("unable to publish on %s: %w", subject, err))
+		}
+	}
+	if len(errs) > 0 {
+		return errors.Join(errs...)
 	}
 
 	return n.natsCon.LastError()
