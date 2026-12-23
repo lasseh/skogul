@@ -24,10 +24,10 @@
 package receiver
 
 import (
+	"bytes"
 	"fmt"
 	"net"
 	"runtime"
-	"sync"
 	"sync/atomic"
 
 	"github.com/sirupsen/logrus"
@@ -45,13 +45,12 @@ type UDP struct {
 	Handler      skogul.HandlerRef `doc:"Handler used to parse, transform and send data."`
 	Backlog      int               `doc:"Number of queued messages that are not delivered before the receiver starts blocking. Defaults to 100. Even when this is full, the kernel will still buffer data on top of this value. Higher values give smoother performance, but slightly more memory usage. Actual memory usage is a factor of average message size * backlog-fill."`
 	Threads      int               `doc:"Number of worker go routines to use, which loosely translates to parallel execution. Defaults to number of CPU threads, with a minimum of 20. There is no correct number, but the value depends on how fast your senders are."`
-	PacketSize   int               `doc:"UDP Packet size note: max. UDP read size is 65535"`
+	PacketSize   int               `doc:"Size of the largest UDP message to accept. The end of a larger one is lost, which is logged at FailureLevel. Default: 9000, maximum: 65535."`
 	FailureLevel string            `doc:"Level to log receiver failures as. Error, Warning, Info, Debug, or Trace. (default: Error)"`
 	Buffer       int               `doc:"Set kernel read buffer. Default is kernel-specific. Bumping this will make it easier to handler bursty UDP traffic."`
 	EmitStats    skogul.Duration   `doc:"How often to emit internal skogul stats for this receiver. Default: 10s (from stats.DefaultInterval)"`
 	ch           chan []byte       // Used to pass messages from the accept/read-loop to the worker pool/threads.
 	failureLevel logrus.Level
-	once         sync.Once
 	stats        *udpStats
 }
 
@@ -65,17 +64,10 @@ type udpStats struct {
 // process is the worker-thread responsible for handling individual
 // messages.
 func (ud *UDP) process() {
-	ud.once.Do(func() {
-		if ud.FailureLevel == "" {
-			ud.failureLevel = logrus.ErrorLevel
-		} else {
-			ud.failureLevel = skogul.GetLogLevelFromString(ud.FailureLevel)
-		}
-	})
 	for {
-		bytes := <-ud.ch
+		b := <-ud.ch
 		atomic.AddUint64(&ud.stats.Received, 1)
-		if err := ud.Handler.H.Handle(bytes); err != nil {
+		if err := ud.Handler.H.Handle(b); err != nil {
 			atomic.AddUint64(&ud.stats.Errors, 1)
 			udpLog.WithError(err).Log(ud.failureLevel, "Unable to handle UDP message")
 		} else {
@@ -118,6 +110,11 @@ func (ud *UDP) Start() error {
 		ud.EmitStats.Duration = stats.DefaultInterval
 	}
 
+	ud.failureLevel = logrus.ErrorLevel
+	if ud.FailureLevel != "" {
+		ud.failureLevel = skogul.GetLogLevelFromString(ud.FailureLevel)
+	}
+
 	ud.initStats()
 
 	udpLog.Tracef("Got backlog size of %d and number of threads %d", ud.Backlog, ud.Threads)
@@ -137,14 +134,24 @@ func (ud *UDP) Start() error {
 	if ud.Buffer > 0 {
 		ln.SetReadBuffer(ud.Buffer)
 	}
+	// The kernel cuts a message that doesn't fit without telling us. With
+	// room for one byte more than PacketSize we can see it.
+	buf := make([]byte, ud.PacketSize+1)
 	for {
-		bytes := make([]byte, ud.PacketSize)
-		n, err := ln.Read(bytes)
-		if err != nil || n == 0 {
+		n, from, err := ln.ReadFromUDPAddrPort(buf)
+		if err != nil {
 			udpLog.WithError(err).WithField("bytes", n).Error("Unable to read UDP message")
 			continue
 		}
-		ud.ch <- bytes[0:n]
+		if n == 0 {
+			udpLog.WithField("from", from).Log(ud.failureLevel, "Got an empty UDP message")
+			continue
+		}
+		if n > ud.PacketSize {
+			udpLog.WithField("from", from).Logf(ud.failureLevel, "UDP message is larger than PacketSize (%d), the end of it is lost", ud.PacketSize)
+			n = ud.PacketSize
+		}
+		ud.ch <- bytes.Clone(buf[:n])
 	}
 }
 

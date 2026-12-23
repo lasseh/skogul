@@ -27,9 +27,11 @@ import (
 	"fmt"
 	"net"
 	"os"
+	"strings"
 	"testing"
 	"time"
 
+	"github.com/sirupsen/logrus"
 	"github.com/telenornms/skogul"
 	"github.com/telenornms/skogul/config"
 	"github.com/telenornms/skogul/receiver"
@@ -294,6 +296,112 @@ func TestUDP(t *testing.T) {
 	sCommon.SetSync(true)
 	sCommon.TestSync(t, ds1, &validContainer, 1, 1)
 	sCommon.TestSync(t, ds2, &validContainer, 1, 1)
+}
+
+// udpCollector is a parser that keeps what it gets, a bit slowly, and
+// lets the handler stop there.
+type udpCollector struct {
+	ch chan string
+}
+
+func (u *udpCollector) Parse(b []byte) (*skogul.Container, error) {
+	time.Sleep(time.Millisecond)
+	u.ch <- string(b)
+	return nil, fmt.Errorf("only collecting")
+}
+
+// logCollector is a logrus hook that keeps the messages.
+type logCollector struct {
+	ch chan string
+}
+
+func (l *logCollector) Levels() []logrus.Level { return logrus.AllLevels }
+func (l *logCollector) Fire(e *logrus.Entry) error {
+	select {
+	case l.ch <- e.Message:
+	default:
+	}
+	return nil
+}
+
+func TestUDP_packetSize(t *testing.T) {
+	logs := &logCollector{ch: make(chan string, 100)}
+	oldHooks := logrus.StandardLogger().ReplaceHooks(logrus.LevelHooks{})
+	defer logrus.StandardLogger().ReplaceHooks(oldHooks)
+	logrus.AddHook(logs)
+
+	free, err := net.ListenPacket("udp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	addr := free.LocalAddr().String()
+	free.Close()
+
+	got := &udpCollector{ch: make(chan string, 100)}
+	h := skogul.Handler{}
+	h.SetParser(got)
+	u := receiver.UDP{Address: addr, PacketSize: 10, Threads: 1, Handler: skogul.HandlerRef{H: &h, Name: "h"}}
+	go u.Start()
+
+	sock, err := net.Dial("udp", addr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer sock.Close()
+	receive := func() string {
+		t.Helper()
+		select {
+		case s := <-got.ch:
+			return s
+		case <-time.After(5 * time.Second):
+			t.Fatal("Timed out waiting for a UDP message")
+		}
+		return ""
+	}
+
+	// Wait for the receiver to be up
+	for i := 0; len(got.ch) == 0; i++ {
+		if i == 100 {
+			t.Fatal("UDP receiver doesn't receive")
+		}
+		sock.Write([]byte("ping"))
+		time.Sleep(50 * time.Millisecond)
+	}
+
+	// Queued messages must not be changed by the ones that follow
+	for i := range 20 {
+		fmt.Fprintf(sock, "message %02d", i)
+	}
+	for i := range 20 {
+		want := fmt.Sprintf("message %02d", i)
+		s := receive()
+		for s == "ping" {
+			s = receive()
+		}
+		if s != want {
+			t.Errorf("Wanted %q, got %q", want, s)
+		}
+	}
+	for len(logs.ch) > 0 {
+		if msg := <-logs.ch; strings.Contains(msg, "PacketSize") {
+			t.Errorf("Message of exactly PacketSize logged as too large: %s", msg)
+		}
+	}
+
+	sock.Write([]byte("message that is too large"))
+	if s := receive(); s != "message th" {
+		t.Errorf("Wanted the first 10 bytes of the message, got %q", s)
+	}
+	for {
+		select {
+		case msg := <-logs.ch:
+			if strings.Contains(msg, "PacketSize") {
+				return
+			}
+		default:
+			t.Fatal("Nothing in the log about a message larger than PacketSize")
+		}
+	}
 }
 
 func BenchmarkUDP_protobuf(b *testing.B) {
