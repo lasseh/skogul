@@ -8,6 +8,8 @@ After=network-online.target
 [Service]
 ExecStart=/usr/bin/skogul -f /etc/skogul/conf.d
 Restart=on-failure
+# Or systemd gives up after five tries within ten seconds
+RestartSec=5
 User=skogul
 Group=skogul
 NoNewPrivileges=true

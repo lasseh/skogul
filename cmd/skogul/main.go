@@ -37,7 +37,6 @@ import (
 	"plugin"
 	"runtime"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/telenornms/skogul"
@@ -192,25 +191,35 @@ func main() {
 	}
 	log.Info("Starting skogul")
 
-	exitInt := 0
-	var wg sync.WaitGroup
-	for name, r := range c.Receivers {
-		wg.Add(1)
-		go func(name string, r *config.Receiver) {
-			if inerr := r.Receiver.Start(); inerr != nil {
-				exitInt = 1
-				fmt.Printf("Receiver \"%s\" failed: %v\n", name, inerr)
+	go startStats(c)
+
+	if err := runReceivers(c.Receivers); err != nil {
+		log.WithError(err).Fatal("Stopping, since a receiver failed")
+	}
+}
+
+// runReceivers returns when all the receivers are done, or as soon as one of
+// them fails. Going on without it would hide the failure from whatever is
+// there to restart us.
+func runReceivers(receivers map[string]*config.Receiver) error {
+	done := make(chan error, len(receivers))
+	for name, r := range receivers {
+		go func() {
+			err := r.Receiver.Start()
+			if err != nil {
+				err = fmt.Errorf("receiver %s: %w", name, err)
 			} else {
 				fmt.Printf("Receiver \"%s\" returned successfully.\n", name)
 			}
-			wg.Done()
-		}(name, r)
+			done <- err
+		}()
 	}
-
-	go startStats(c)
-
-	wg.Wait()
-	os.Exit(exitInt)
+	for range receivers {
+		if err := <-done; err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // startStats starts a forever-running loop which fetches
