@@ -21,7 +21,10 @@
 package sender
 
 import (
+	"encoding/json"
+	"errors"
 	"fmt"
+	"math"
 	"sync"
 	"testing"
 	"time"
@@ -158,5 +161,15 @@ func TestMQTTExhaustedRetriesReportFailure(t *testing.T) {
 	// Default MaxRetries is 3, so 4 attempts.
 	if got := client.count("b"); got != 4 {
 		t.Errorf("topic b was published %d times, want 4", got)
+	}
+}
+
+func TestMQTTMarshalError(t *testing.T) {
+	c := skogul.Container{Metrics: []*skogul.Metric{{Data: map[string]any{"value": math.NaN()}}}}
+	s := MQTT{Broker: "127.0.0.1:1", Topics: []string{"a"}}
+	err := s.Send(&c)
+	var cause *json.UnsupportedValueError
+	if !errors.As(err, &cause) {
+		t.Errorf("wanted the error from json, got: %v", err)
 	}
 }

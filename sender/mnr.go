@@ -136,7 +136,7 @@ func (mnr *MnR) Send(c *skogul.Container) error {
 		fmt.Fprintf(&bufferpre, "%s%d\t", actionPrefix, m.Time.Unix())
 		switch {
 		case m.Metadata["group"] != nil:
-			fmt.Fprintf(&bufferpre, "%s\t", m.Metadata["group"])
+			fmt.Fprintf(&bufferpre, "%v\t", m.Metadata["group"])
 		case mnr.DefaultGroup != "":
 			fmt.Fprintf(&bufferpre, "%s\t", mnr.DefaultGroup)
 		default:
@@ -144,7 +144,7 @@ func (mnr *MnR) Send(c *skogul.Container) error {
 		}
 		pre := ""
 		if m.Metadata["prefix"] != nil {
-			pre = m.Metadata["prefix"].(string)
+			pre = fmt.Sprint(m.Metadata["prefix"])
 		}
 		for key, value := range m.Metadata {
 			if key != "prefix" && key != "group" {
