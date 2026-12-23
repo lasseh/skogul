@@ -35,8 +35,9 @@ Quickstart - RPM
 If you're on CentOS/RHEL 7 or newer, you should use our naively built RPM,
 available at https://github.com/telenornms/skogul/releases/latest.
 
-It will install skogul, set up a systemd service and install a simple
-configuration in ``/etc/skogul/conf.d/default.json``.
+It will install skogul and set up a systemd service. You have to provide the
+configuration in ``/etc/skogul/conf.d/``. ``examples/basics/default.json`` in
+the documentation is a simple one to start with.
 
 There's also a 64-bit Linux build there, which should work for most
 non-RPM-based installations. But we make no attempt to really maintain it.
@@ -53,7 +54,7 @@ Quickstart - source
 -------------------
 
 Building from source is not difficult. First you need Golang. Get it at 
-https://golang.org/dl/ (I think you want go 1.19 or newer).
+https://golang.org/dl/ (``go.mod`` has the oldest version you can use).
 
 Building ``skogul``, including cloning::
 
@@ -66,8 +67,8 @@ You don't have to use make - there's very little magic involved for regular
 building, but it will ensure ``-version`` works, along with building the
 auto-generated documentation.
 
-Running ``make install`` installs the binary and default configuration, but
-does NOT install any systemd unit or similar.
+Running ``make install`` installs the binary and documentation, but does NOT
+install any configuration, systemd unit or similar.
 
 Also see ``make help`` for other make targets.
 

@@ -33,14 +33,14 @@
       "URL": "http://[::1]:8087/",
       "token": "abcd",
       "hostnamefield": "key1",
-      "batch": true,
       "http": {
         "idleconnsperhost": 30
       }
     },
     "file": {
-      "type": "debug",
-      "path": "/tmp/splunk"
+      "type": "file",
+      "file": "/tmp/splunk",
+      "encoder": "json"
     }
   }
 }
