@@ -25,6 +25,7 @@ package receiver
 
 import (
 	"bufio"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -146,7 +147,7 @@ type LineFileAdvanced struct {
 	Handler skogul.HandlerRef `doc:"Handler used to parse and transform and send data."`
 	Delay   skogul.Duration   `doc:"Delay before re-opening the file, if any."`
 	Pre     string            `doc:"Command to run AFTER moving the file, but BEFORE reading it. E.g.: Sighup/reload."`
-	Post    string            `doc:"Shell command to execute after reading file is finished."`
+	Post    string            `doc:"Shell command to execute after reading file is finished. If sending any of it failed, the command is not run: the file is renamed to NewFile with a number added, and left for you to deal with."`
 	Shell   string            `doc:"Shell used to execute post command. Default: /bin/sh -c"`
 }
 
@@ -180,15 +181,26 @@ func (lf *LineFileAdvanced) read() error {
 		return fmt.Errorf("unable to open file %s: %w", lf.NewFile, err)
 	}
 	scanner := bufio.NewScanner(f)
+	unsent := false
 	for scanner.Scan() {
 		bytes := scanner.Bytes()
 		if err := lf.Handler.H.Handle(bytes); err != nil {
 			lfLog.WithError(err).Error("Failed to send metric")
+			unsent = unsent || errors.Is(err, skogul.ErrSend)
 		}
 	}
 
 	if err := scanner.Err(); err != nil {
 		return fmt.Errorf("unable to scan file: %w", err)
+	}
+
+	if unsent {
+		// Post is often rm, and the next file is moved to NewFile.
+		kept := fmt.Sprintf("%s.%d", lf.NewFile, time.Now().UnixNano())
+		if err := os.Rename(lf.NewFile, kept); err != nil {
+			return fmt.Errorf("sending failed, and so did setting the file aside: %w", err)
+		}
+		return fmt.Errorf("sending failed, the file is kept as %s", kept)
 	}
 
 	return lf.runCmd(lf.Post)
