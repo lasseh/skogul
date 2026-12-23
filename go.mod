@@ -1,6 +1,6 @@
 module github.com/telenornms/skogul
 
-go 1.24.6
+go 1.26.0
 
 require (
 	github.com/eclipse/paho.mqtt.golang v1.4.3
