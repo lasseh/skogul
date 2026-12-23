@@ -6,7 +6,7 @@
             "handler": "kek",
             "delay": "1s",
             "newfile": "testdata_copy.json",
-            "shell": "/bin/bash",
+            "shell": "/bin/bash -c",
             "post": "mv testdata_copy.json testdata_copy-archive-\"$(date)\".json"
         }
     },

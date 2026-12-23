@@ -26,6 +26,7 @@ package receiver
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/telenornms/skogul"
@@ -48,6 +49,7 @@ func TestLineFileAdvanced_unsent(t *testing.T) {
 		"send fails":   {fails, good, 2},
 		"can't parse":  {ok, bad, 0},
 		"one of three": {fails, bad + "\n" + good + "\n" + bad, 2},
+		"too long":     {ok, good + "\n" + strings.Repeat("x", 70000) + "\n" + good, 2},
 	} {
 		t.Run(name, func(t *testing.T) {
 			h := skogul.Handler{Sender: c.sender}
@@ -76,7 +78,7 @@ func TestLineFileAdvanced_unsent(t *testing.T) {
 			}
 			for _, f := range kept {
 				if b, _ := os.ReadFile(f); string(b) != c.content {
-					t.Errorf("%s has %q, want %q", f, b, c.content)
+					t.Errorf("%s has %d bytes, want %d", f, len(b), len(c.content))
 				}
 			}
 		})

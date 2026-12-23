@@ -147,7 +147,7 @@ type LineFileAdvanced struct {
 	Handler skogul.HandlerRef `doc:"Handler used to parse and transform and send data."`
 	Delay   skogul.Duration   `doc:"Delay before re-opening the file, if any."`
 	Pre     string            `doc:"Command to run AFTER moving the file, but BEFORE reading it. E.g.: Sighup/reload."`
-	Post    string            `doc:"Shell command to execute after reading file is finished. If sending any of it failed, the command is not run: the file is renamed to NewFile with a number added, and left for you to deal with."`
+	Post    string            `doc:"Shell command to execute after reading file is finished. If it couldn't be read to the end, or sending any of it failed, the command is not run: the file is renamed to NewFile with a number added, and left for you to deal with."`
 	Shell   string            `doc:"Shell used to execute post command. Default: /bin/sh -c"`
 }
 
@@ -190,17 +190,19 @@ func (lf *LineFileAdvanced) read() error {
 		}
 	}
 
-	if err := scanner.Err(); err != nil {
-		return fmt.Errorf("unable to scan file: %w", err)
+	err = scanner.Err()
+	if err != nil {
+		err = fmt.Errorf("unable to scan file: %w", err)
+	} else if unsent {
+		err = errors.New("sending failed")
 	}
-
-	if unsent {
+	if err != nil {
 		// Post is often rm, and the next file is moved to NewFile.
 		kept := fmt.Sprintf("%s.%d", lf.NewFile, time.Now().UnixNano())
-		if err := os.Rename(lf.NewFile, kept); err != nil {
-			return fmt.Errorf("sending failed, and so did setting the file aside: %w", err)
+		if rerr := os.Rename(lf.NewFile, kept); rerr != nil {
+			return fmt.Errorf("%w, and setting the file aside failed: %w", err, rerr)
 		}
-		return fmt.Errorf("sending failed, the file is kept as %s", kept)
+		return fmt.Errorf("%w, the file is kept as %s", err, kept)
 	}
 
 	return lf.runCmd(lf.Post)
