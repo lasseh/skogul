@@ -18,10 +18,17 @@
 package receiver_test
 
 import (
+	"database/sql"
+	"database/sql/driver"
 	"fmt"
+	"io"
+	"reflect"
 	"testing"
+	"time"
 
+	"github.com/telenornms/skogul"
 	"github.com/telenornms/skogul/config"
+	"github.com/telenornms/skogul/receiver"
 )
 
 var sqlReceiverBase = `
@@ -98,4 +105,63 @@ func TestSQLReceiver_tls_config(t *testing.T) {
 
 	// Valid: full mTLS config (file existence checked at runtime)
 	sqlReceiverTestAuto(t, `"driver":"mysql","connstr":"x","query":"SELECT 1","cafile":"/ca.pem","certfile":"/cert.pem","keyfile":"/key.pem"`)
+}
+
+// timeDB is a database with a single row and a time column of the scan
+// type that the real driver of that name has.
+type timeDB struct {
+	driver.Conn
+	driver.Stmt
+	scanType reflect.Type
+	done     bool
+}
+
+func (d *timeDB) Open(string) (driver.Conn, error)          { return d, nil }
+func (d *timeDB) Prepare(string) (driver.Stmt, error)       { return d, nil }
+func (d *timeDB) Close() error                              { return nil }
+func (d *timeDB) NumInput() int                             { return 0 }
+func (d *timeDB) Query([]driver.Value) (driver.Rows, error) { return d, nil }
+func (d *timeDB) Columns() []string                         { return []string{"time", "value"} }
+func (d *timeDB) ColumnTypeScanType(i int) reflect.Type {
+	if i == 0 {
+		return d.scanType
+	}
+	return reflect.TypeFor[int64]()
+}
+
+func (d *timeDB) Next(row []driver.Value) error {
+	if d.done {
+		return io.EOF
+	}
+	d.done = true
+	row[0], row[1] = time.Unix(1234567890, 0), int64(5)
+	return nil
+}
+
+type containerKeeper struct {
+	c *skogul.Container
+}
+
+func (k *containerKeeper) Send(c *skogul.Container) error {
+	k.c = c
+	return nil
+}
+
+func TestSQLReceiver_time(t *testing.T) {
+	sql.Register("skogul-like-postgres", &timeDB{scanType: reflect.TypeFor[time.Time]()})
+	sql.Register("skogul-like-mysql", &timeDB{scanType: reflect.TypeFor[sql.NullTime]()})
+	for _, name := range []string{"skogul-like-postgres", "skogul-like-mysql"} {
+		got := &containerKeeper{}
+		s := receiver.SQL{Driver: name, Interval: skogul.Duration{Duration: -1}, Handler: skogul.HandlerRef{H: &skogul.Handler{Sender: got}}}
+		if err := s.Start(); err != nil {
+			t.Errorf("%s: SQL.Start failed: %v", name, err)
+		}
+		if got.c == nil {
+			t.Errorf("%s: Nothing received", name)
+			continue
+		}
+		if m := got.c.Metrics[0]; m.Time == nil || !m.Time.Equal(time.Unix(1234567890, 0)) || m.Data["value"] != int64(5) {
+			t.Errorf("%s: Wrong metric: time %v, data %v", name, m.Time, m.Data)
+		}
+	}
 }
