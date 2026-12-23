@@ -24,6 +24,9 @@
 package sender
 
 import (
+	"errors"
+	"fmt"
+
 	"github.com/telenornms/skogul"
 )
 
@@ -69,8 +72,6 @@ type Match struct {
 	Next       *skogul.SenderRef        `doc:"Sender to use in case of a match."`
 }
 
-var swLog = skogul.Logger("sender", "switch")
-
 func (cond Match) check(metric *skogul.Metric) bool {
 	for _, c := range cond.Conditions {
 		match := true
@@ -110,14 +111,16 @@ func (sw *Switch) Send(c *skogul.Container) error {
 			newDefault.Metrics = append(newDefault.Metrics, metric)
 		}
 	}
+	var errs []error
 	for sender, cont := range newCond {
-		err := sender.Send(cont)
-		if err != nil {
-			swLog.WithError(err).Warnf("failed to send conditional metrics")
+		if err := sender.Send(cont); err != nil {
+			errs = append(errs, fmt.Errorf("failed to send conditional metrics: %w", err))
 		}
 	}
 	if len(newDefault.Metrics) > 0 && sw.Default != nil {
-		return sw.Default.S.Send(&newDefault)
+		if err := sw.Default.S.Send(&newDefault); err != nil {
+			errs = append(errs, fmt.Errorf("failed to send to the default sender: %w", err))
+		}
 	}
-	return nil
+	return errors.Join(errs...)
 }
