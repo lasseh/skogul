@@ -1,7 +1,7 @@
 {
   "handlers": {
     "juniperxform": {
-      "parser": "skogul",
+      "parser": "protobuf",
       "transformers": [
         "interfaceexp_stats",
         "interface_stats",

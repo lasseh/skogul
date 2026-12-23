@@ -23,7 +23,7 @@
     },
     "copy_metadata": {
       "type": "metadata",
-      "copyfrommetadata": [
+      "copyfromdata": [
         {
           "source": "some_metric",
           "destination": "some_metric"
