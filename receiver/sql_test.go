@@ -116,12 +116,16 @@ type timeDB struct {
 	done     bool
 }
 
-func (d *timeDB) Open(string) (driver.Conn, error)          { return d, nil }
-func (d *timeDB) Prepare(string) (driver.Stmt, error)       { return d, nil }
-func (d *timeDB) Close() error                              { return nil }
-func (d *timeDB) NumInput() int                             { return 0 }
-func (d *timeDB) Query([]driver.Value) (driver.Rows, error) { return d, nil }
-func (d *timeDB) Columns() []string                         { return []string{"time", "value"} }
+func (d *timeDB) Open(string) (driver.Conn, error)    { return d, nil }
+func (d *timeDB) Prepare(string) (driver.Stmt, error) { return d, nil }
+func (d *timeDB) Close() error                        { return nil }
+func (d *timeDB) NumInput() int                       { return 0 }
+func (d *timeDB) Columns() []string                   { return []string{"time", "value"} }
+func (d *timeDB) Query([]driver.Value) (driver.Rows, error) {
+	d.done = false
+	return d, nil
+}
+
 func (d *timeDB) ColumnTypeScanType(i int) reflect.Type {
 	if i == 0 {
 		return d.scanType
@@ -147,9 +151,14 @@ func (k *containerKeeper) Send(c *skogul.Container) error {
 	return nil
 }
 
-func TestSQLReceiver_time(t *testing.T) {
+// Not in the test itself: a name can only be registered once, and
+// go test -count runs the test several times.
+func init() {
 	sql.Register("skogul-like-postgres", &timeDB{scanType: reflect.TypeFor[time.Time]()})
 	sql.Register("skogul-like-mysql", &timeDB{scanType: reflect.TypeFor[sql.NullTime]()})
+}
+
+func TestSQLReceiver_time(t *testing.T) {
 	for _, name := range []string{"skogul-like-postgres", "skogul-like-mysql"} {
 		got := &containerKeeper{}
 		s := receiver.SQL{Driver: name, Interval: skogul.Duration{Duration: -1}, Handler: skogul.HandlerRef{H: &skogul.Handler{Sender: got}}}
