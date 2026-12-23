@@ -78,8 +78,7 @@ func (handler *MQTT) Send(c *skogul.Container) error {
 	}
 	b, err := json.MarshalIndent(*c, "", "  ")
 	if err != nil {
-		mqttLog.WithError(err).Panic("Unable to marshal json for debug output")
-		return err
+		return fmt.Errorf("MQTT sender unable to encode: %w", err)
 	}
 	// Only the topics that failed are re-published, so a topic that was
 	// already delivered does not get a second copy when a sibling topic

@@ -235,3 +235,21 @@ func TestMnR_SendBadAddress(t *testing.T) {
 		t.Error("Expected error when sending to bad address, got nil")
 	}
 }
+
+func TestMnR_notText(t *testing.T) {
+	ln, port, ch := startTCPListener(t)
+	defer ln.Close()
+	now := time.Unix(1599730066, 0)
+	c := skogul.Container{Metrics: []*skogul.Metric{{
+		Time:     &now,
+		Metadata: map[string]any{"prefix": 5, "group": 7},
+		Data:     map[string]any{"value": 1},
+	}}}
+	s := sender.MnR{Address: fmt.Sprintf("localhost:%d", port)}
+	if err := s.Send(&c); err != nil {
+		t.Fatalf("Send failed: %v", err)
+	}
+	if got, want := <-ch, "1599730066\t7\t5value\t1\tname=value\n"; got != want {
+		t.Errorf("wanted %q, got %q", want, got)
+	}
+}
