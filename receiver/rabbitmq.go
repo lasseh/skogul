@@ -24,11 +24,14 @@
 package receiver
 
 import (
+	"errors"
 	"net/url"
 
 	amqp "github.com/rabbitmq/amqp091-go"
 	"github.com/telenornms/skogul"
 )
+
+var rabbitmqLog = skogul.Logger("receiver", "rabbitmq")
 
 type Rabbitmq struct {
 	Username skogul.Secret      `doc:"Username for rabbitmq instance"`
@@ -92,20 +95,17 @@ func (r *Rabbitmq) Start() error {
 		return err
 	}
 
+	return r.consume(msgs)
+}
+
+// consume handles messages until the connection is lost.
+func (r *Rabbitmq) consume(msgs <-chan amqp.Delivery) error {
 	for message := range msgs {
-		container, err := r.Handler.H.Parse(message.Body)
-
-		if err != nil {
-			return err
-		}
-
-		err = r.Handler.H.TransformAndSend(container)
-		if err != nil {
-			return err
+		if err := r.Handler.H.Handle(message.Body); err != nil {
+			rabbitmqLog.WithError(err).Warn("Unable to handle RabbitMQ message")
 		}
 	}
-
-	return nil
+	return errors.New("lost the connection to RabbitMQ")
 }
 
 func (r *Rabbitmq) Verify() error {
