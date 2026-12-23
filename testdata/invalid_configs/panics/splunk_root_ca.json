@@ -1,0 +1,10 @@
+{
+	"senders": {
+		"x": {
+			"type": "splunk",
+			"url": "https://localhost",
+			"token": "x",
+			"http": { "rootca": "/nonexistent.pem" }
+		}
+	}
+}

@@ -1,0 +1,10 @@
+{
+	"senders": {
+		"x": {
+			"type": "http",
+			"url": "https://localhost",
+			"certfile": "/nonexistent.pem",
+			"keyfile": "/nonexistent.pem"
+		}
+	}
+}
