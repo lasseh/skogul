@@ -175,7 +175,6 @@ func (f *File) Send(c *skogul.Container) error {
 
 	written, err := f.f.Write(append(b, newLineChar))
 	if err != nil {
-		f.ok = false
 		return fmt.Errorf("file sender failed to write to %s, wrote %d of %d bytes: %w", f.File, written, len(b), err)
 	}
 	// No error check: a FIFO can't be synced.
