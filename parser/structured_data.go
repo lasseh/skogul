@@ -108,7 +108,11 @@ func (sd *StructuredData) parseStructuredData(data []byte) ([]*skogul.Metric, er
 			}
 
 			paramName := tagValue[0]
-			paramValue := tagValue[1][1 : len(tagValue[1])-1] // remove leading and trailing "s
+			paramValue := tagValue[1]
+			// The quotes are required, but not everyone knows that
+			if len(paramValue) >= 2 && paramValue[0] == '"' && paramValue[len(paramValue)-1] == '"' {
+				paramValue = paramValue[1 : len(paramValue)-1]
+			}
 
 			// @ToDo: Support multiple paramName with different paramValue
 			// if the value already exists, replace it with an array ?
@@ -232,16 +236,13 @@ func structuredDataParser(bytes []byte, removeEscapedCharsFromResult, stopOnNewM
 
 	for i, escapedChar := range escapeChars {
 		if removeEscapedCharsFromResult {
-			data = []byte(fmt.Sprintf("%s%s", data[0:escapedChar], data[escapedChar+escapeCharsWidth[i]:tokens]))
+			data = []byte(fmt.Sprintf("%s%s", data[0:escapedChar], data[escapedChar+escapeCharsWidth[i]:]))
 		}
-		tokens += escapeCharsWidth[i]
 	}
 
-	// If we haven't skipped any chars, we need to tell the scanner to advance one position extra
-	// to skip over separator of the next key=value pair
-	if len(escapeChars) == 0 {
-		tokens += 1
-	}
+	// Tell the scanner to advance one position extra, to skip over the
+	// separator of the next key=value pair
+	tokens += 1
 
 	skipLeadingChars := 0
 	// If the value starts with a [, we remove it from the output
