@@ -10,7 +10,8 @@ VERSION_NO = $(shell echo ${GIT_DESCRIBE} | sed s/[v-]//g)
 OS := $(shell uname -s | tr A-Z a-z)
 ARCH := $(shell uname -m)
 
-skogul: $(wildcard *.go */*.go */*/*.go)
+# Always run go build, it knows better than make what has changed.
+skogul:
 	@echo 🤸 go build !
 	@CGO_ENABLED=0 go build -ldflags "-X main.versionNo=${VERSION_NO}" -o skogul ./cmd/skogul
 
@@ -122,8 +123,8 @@ checkbadconfigs: skogul
 	@echo 📖 Verifying that invalid configuration files are caught
 	@failed=0; for a in $$(find testdata/invalid_configs/ -name '*json'); do \
 		./skogul -show -f $$a >/dev/null 2>&1 ; \
-		if [ $$? -eq 0 ]; then \
-			echo 🚩 Invalid config $$a was accepted, but should fail; \
+		if [ $$? -ne 1 ]; then \
+			echo 🚩 Invalid config $$a should be refused, but was accepted or caused a crash; \
 			failed=$$(( failed + 1 )); \
 		fi; \
 	done; \
@@ -244,4 +245,4 @@ help:
 	@echo " - fmtfix - Runs gofmt -d -s -w, excluding generated code (e.g.: fix formating)"
 	@echo " - covergui - Run tests, track test coverage and open coverage analysis in browser"
 
-.PHONY: all clean check checkconfigs test test-sql-tls bench help install rpm release FORCE
+.PHONY: skogul all clean check checkconfigs test test-sql-tls bench help install rpm release FORCE
