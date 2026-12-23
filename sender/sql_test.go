@@ -130,6 +130,7 @@ func TestSQL_auto(t *testing.T) {
 	sqlTestAuto(t, `"driver":"mysql","connstr":"foo:bar@/blatt", "query":"foo%20bar"`)
 	sqlTestAutoNeg(t, `"driver":"postgres"`)
 	sqlTestAuto(t, `"driver":"postgres","connstr":"something","query": "blatti"`)
+	sqlTestAutoNeg(t, `"driver":"postgres","connstr":"something","query": "blatti","timeout":"-1s"`)
 }
 
 func TestSQL_tls_config(t *testing.T) {

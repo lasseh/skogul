@@ -165,6 +165,7 @@ func TestSetupPostgresConnectTimeout(t *testing.T) {
 		{"url format", "postgres://localhost/db", 20 * time.Second, "postgres://localhost/db?connect_timeout=20"},
 		{"rounds up", "host=localhost", 1500 * time.Millisecond, "host=localhost connect_timeout='2'"},
 		{"already set", "host=localhost connect_timeout=5", 20 * time.Second, "host=localhost connect_timeout=5"},
+		{"already set with spaces", "host=localhost connect_timeout = 5", 20 * time.Second, "host=localhost connect_timeout = 5"},
 	}
 
 	for _, tt := range tests {

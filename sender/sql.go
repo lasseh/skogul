@@ -239,6 +239,8 @@ func (sq *SQL) Verify() error {
 		return skogul.MissingArgument("Driver")
 	case sq.Driver != "mysql" && sq.Driver != "postgres":
 		return fmt.Errorf("unsupported database driver %s - must be 'mysql' or 'postgres'", sq.Driver)
+	case sq.Timeout.Duration < 0:
+		return fmt.Errorf("Timeout must not be negative, got %v", sq.Timeout.Duration)
 	}
 	return (&sqlutil.TLSConfig{
 		CAFile:   sq.CAFile,
