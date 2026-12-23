@@ -523,3 +523,23 @@ func TestFlattenArrayOfMaps(t *testing.T) {
 		t.Errorf(`Expected "%s" but got "%s"`, extractedValue, c.Metrics[0].Data[newPath])
 	}
 }
+
+func TestEmptyPath(t *testing.T) {
+	for name, tr := range map[string]skogul.Transformer{
+		"split":     &transformer.Split{Field: []string{}},
+		"dictsplit": &transformer.DictSplit{Field: []string{}},
+		"data":      &transformer.Data{Flatten: [][]string{{}}},
+		"metadata":  &transformer.Metadata{Flatten: [][]string{{}}},
+		"timestamp": &transformer.Timestamp{Source: []string{}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			now := skogul.Now()
+			c := skogul.Container{Metrics: []*skogul.Metric{{Time: &now, Data: map[string]any{"a": 1}}}}
+			// timestamp returns an error, the others leave the metric alone
+			tr.Transform(&c)
+			if len(c.Metrics) != 1 || c.Metrics[0].Data["a"] != 1 {
+				t.Errorf("the metric was changed: %v", c)
+			}
+		})
+	}
+}

@@ -151,6 +151,9 @@ func (meta *Metadata) Deprecated() error {
 
 // flattenStructure copies a nested object/array to the root level
 func flattenStructure(nestedPath []string, separator string, KeepOriginal bool, metric *skogul.Metric, isData bool) error {
+	if len(nestedPath) == 0 {
+		return fmt.Errorf("the path to flatten is empty")
+	}
 	nestedObjectPath := nestedPath[0]
 
 	// Create a nested path unless configuration says not to

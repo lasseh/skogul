@@ -332,6 +332,9 @@ func Assert(x bool, v ...interface{}) {
 
 // ExtractNestedObject extracts an object from a nested object structure. All intermediate objects has to map[string]interface{}
 func ExtractNestedObject(object map[string]interface{}, keys []string) (map[string]interface{}, error) {
+	if len(keys) == 0 {
+		return nil, fmt.Errorf("the path to the nested object is empty")
+	}
 	if len(keys) == 1 {
 		return object, nil
 	}
