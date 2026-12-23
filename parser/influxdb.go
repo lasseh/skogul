@@ -243,7 +243,7 @@ func parseFieldValue(value string) interface{} {
 		return false
 	}
 
-	if value[0] == '"' && value[len(value)-1] == '"' {
+	if len(value) > 1 && value[0] == '"' && value[len(value)-1] == '"' {
 		return value[1 : len(value)-1]
 	}
 
