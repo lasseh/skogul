@@ -25,6 +25,7 @@ package receiver
 import (
 	"crypto/tls"
 	"fmt"
+	"strings"
 	"sync"
 
 	"github.com/nats-io/nats.go"
@@ -86,29 +87,32 @@ func (n *Nats) Start() error {
 		*n.conOpts = append(*n.conOpts, nats.UserCredentials(n.UserCreds))
 	}
 
+	// Any of these means that TLS is expected
+	useTLS := n.TLSClientKey != "" || n.TLSClientCert != "" || n.TLSCACert != "" || n.Insecure
+
 	// Plain text passwords
 	if n.Username != "" && n.Password != "" {
-		if n.TLSClientKey != "" {
+		if !useTLS && !strings.Contains(n.Servers, "tls://") {
 			natsLog.Warnf("Using plain text password over a non encrypted transport!")
 		}
 		*n.conOpts = append(*n.conOpts, nats.UserInfo(n.Username, n.Password))
 	}
 	// TLS authentication, Note: Fix selfsigned certificates.
-	if n.TLSClientKey != "" && n.TLSClientCert != "" {
-		cert, err := tls.LoadX509KeyPair(n.TLSClientCert, n.TLSClientKey)
-		if err != nil {
-			return fmt.Errorf("error parsing X509 certificate/key pair: %v", err)
-		}
-
+	if useTLS {
 		cp, err := skogul.GetCertPool(n.TLSCACert)
 		if err != nil {
-			return fmt.Errorf("failed to initialize root CA pool")
+			return fmt.Errorf("failed to initialize root CA pool: %w", err)
 		}
-
 		config := &tls.Config{
 			InsecureSkipVerify: n.Insecure,
-			Certificates:       []tls.Certificate{cert},
 			RootCAs:            cp,
+		}
+		if n.TLSClientKey != "" || n.TLSClientCert != "" {
+			cert, err := tls.LoadX509KeyPair(n.TLSClientCert, n.TLSClientKey)
+			if err != nil {
+				return fmt.Errorf("error parsing X509 certificate/key pair: %w", err)
+			}
+			config.Certificates = []tls.Certificate{cert}
 		}
 		*n.conOpts = append(*n.conOpts, nats.Secure(config))
 	}
