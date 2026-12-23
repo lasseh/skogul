@@ -158,8 +158,14 @@ func (s *SQL) Start() error {
 				case isMetadata[name]:
 					metric.Metadata[name] = newValue
 				case name == "time":
-					ts, ok := newValue.(sql.NullTime)
-					if !ok {
+					// MySQL gives us the first, Postgres
+					// the second.
+					switch ts := newValue.(type) {
+					case sql.NullTime:
+						metric.Time = &ts.Time
+					case time.Time:
+						metric.Time = &ts
+					default:
 						sqlLog.Warnf("Unable to parse time column as timestamp. Value: %#v", newValue)
 						// I considered storing
 						// this as either metadata
@@ -171,9 +177,7 @@ func (s *SQL) Start() error {
 						// Influx tags for each
 						// time stamp for example.
 						// metric.Data[name] = newValue
-						continue
 					}
-					metric.Time = &ts.Time
 				default:
 					metric.Data[name] = newValue
 				}

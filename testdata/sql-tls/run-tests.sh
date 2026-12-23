@@ -74,7 +74,8 @@ test_receiver() {
     echo "$config" >/tmp/skogul-test.json
     local out
     out=$(timeout 5 "$SKOGUL" -f /tmp/skogul-test.json 2>&1 || true)
-    if echo "$out" | grep -q "host"; then
+    # The errors mention "host" too, only a metric has a timestamp.
+    if echo "$out" | grep -q '"timestamp":'; then
         pass "$name"
     else
         fail "$name"
@@ -140,16 +141,19 @@ MTLS=',"cafile":"certs/ca.pem","certfile":"certs/client.pem","keyfile":"certs/cl
 SKIP=',"certfile":"certs/client.pem","keyfile":"certs/client-key.pem","insecure":true'
 CAONLY=',"cafile":"certs/ca.pem"'
 WRONG=',"cafile":"certs/ca.pem","certfile":"certs/wrong-client.pem","keyfile":"certs/wrong-client-key.pem"'
+WRONGCA=',"cafile":"certs/wrong-ca.pem","certfile":"certs/client.pem","keyfile":"certs/client-key.pem"'
 
 test_sender "MySQL mTLS" 18080 "$(gen_sender_config mysql 18080 'testuser@tcp(localhost:3306)/skogul_test' "$MTLS")" true
 test_sender "MySQL skip-verify" 18081 "$(gen_sender_config mysql 18081 'testuser@tcp(localhost:3306)/skogul_test' "$SKIP")" true
 test_sender "MySQL no-client-cert" 18082 "$(gen_sender_config mysql 18082 'testuser@tcp(localhost:3306)/skogul_test' "$CAONLY")" false
 test_sender "MySQL wrong-cert" 18083 "$(gen_sender_config mysql 18083 'testuser@tcp(localhost:3306)/skogul_test' "$WRONG")" false
+test_sender "MySQL wrong-ca" 18084 "$(gen_sender_config mysql 18084 'testuser@tcp(localhost:3306)/skogul_test' "$WRONGCA")" false
 
 test_sender "PostgreSQL mTLS" 18090 "$(gen_sender_config postgres 18090 'host=localhost user=testuser dbname=skogul_test' "$MTLS")" true
 test_sender "PostgreSQL skip-verify" 18091 "$(gen_sender_config postgres 18091 'host=localhost user=testuser dbname=skogul_test' "$SKIP")" true
 test_sender "PostgreSQL no-client-cert" 18092 "$(gen_sender_config postgres 18092 'host=localhost user=testuser dbname=skogul_test' "$CAONLY")" false
 test_sender "PostgreSQL wrong-cert" 18093 "$(gen_sender_config postgres 18093 'host=localhost user=testuser dbname=skogul_test' "$WRONG")" false
+test_sender "PostgreSQL wrong-ca" 18094 "$(gen_sender_config postgres 18094 'host=localhost user=testuser dbname=skogul_test' "$WRONGCA")" false
 
 test_receiver "MySQL receiver" "$(gen_receiver_config mysql 'testuser@tcp(localhost:3306)/skogul_test?parseTime=true' "$MTLS")"
 test_receiver "PostgreSQL receiver" "$(gen_receiver_config postgres 'host=localhost user=testuser dbname=skogul_test' "$MTLS")"
