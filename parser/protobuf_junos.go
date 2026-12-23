@@ -27,6 +27,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"math"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -88,7 +89,7 @@ func (x *ProtoBuf) Parse(b []byte) (*skogul.Container, error) {
 	// The timestamp is optional in the proto, so a packet can lack it.
 	if parsedProtoBuf.Timestamp == nil {
 		atomic.AddUint64(&x.stats.ParseErrors, 1)
-		return nil, fmt.Errorf("protobuf packet has no timestamp. SystemID: %v SensorName: %v", parsedProtoBuf.GetSystemId(), parsedProtoBuf.GetSensorName())
+		return nil, fmt.Errorf("protobuf packet has no timestamp. SystemID: %.128s SensorName: %.128s", parsedProtoBuf.GetSystemId(), parsedProtoBuf.GetSensorName())
 	}
 
 	protobufTimestamp := time.Unix(int64(*parsedProtoBuf.Timestamp/1000), int64(*parsedProtoBuf.Timestamp%1000)*1000000)
@@ -100,13 +101,13 @@ func (x *ProtoBuf) Parse(b []byte) (*skogul.Container, error) {
 	if err != nil {
 		systemID := parsedProtoBuf.GetSystemId()
 		sensorName := parsedProtoBuf.GetSensorName()
-		return nil, fmt.Errorf("unable to extract metadata from protobuf packet. SystemID: %v SensorName: %v: %w", systemID, sensorName, err)
+		return nil, fmt.Errorf("unable to extract metadata from protobuf packet. SystemID: %.128s SensorName: %.128s: %w", systemID, sensorName, err)
 	}
 	metric.Data, err = x.createData(parsedProtoBuf)
 	if err != nil {
 		systemID := parsedProtoBuf.GetSystemId()
 		sensorName := parsedProtoBuf.GetSensorName()
-		return nil, fmt.Errorf("unable to extract data from protobuf packet. SystemID: %v SensorName: %v: %w", systemID, sensorName, err)
+		return nil, fmt.Errorf("unable to extract data from protobuf packet. SystemID: %.128s SensorName: %.128s: %w", systemID, sensorName, err)
 	}
 
 	container := skogul.Container{}
@@ -206,15 +207,18 @@ func getMessageExtensions(msg protoreflect.Message) []proto.Message {
 }
 
 // unknownFields lists the field numbers in b, the bytes the decoder keeps
-// for fields that none of our protos define.
+// for fields that none of our protos define. Each number once and ten at
+// most, since a broken packet can hold thousands.
 func unknownFields(b []byte) []string {
 	var numbers []string
-	for len(b) > 0 {
+	for len(b) > 0 && len(numbers) < 10 {
 		number, _, n := protowire.ConsumeField(b)
 		if n < 0 {
 			break
 		}
-		numbers = append(numbers, strconv.Itoa(int(number)))
+		if s := strconv.Itoa(int(number)); !slices.Contains(numbers, s) {
+			numbers = append(numbers, s)
+		}
 		b = b[n:]
 	}
 	return numbers
