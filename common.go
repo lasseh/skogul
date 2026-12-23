@@ -26,6 +26,7 @@ package skogul
 
 import (
 	"crypto/x509"
+	"errors"
 	"fmt"
 	"math"
 	"os"
@@ -250,13 +251,18 @@ func (h *Handler) Transform(c *Container) error {
 	return nil
 }
 
+// ErrSend is in the error from a Handler when the sender failed, as opposed
+// to when something is wrong with the data. Only then can it help to try
+// the same data again.
+var ErrSend = errors.New("sender failed")
+
 // Send validates the container and sends it to the configured sender
 func (h *Handler) Send(c *Container) error {
 	if err := c.Validate(h.IgnorePartialFailures); err != nil {
 		return fmt.Errorf("validation failed: %w", err)
 	}
 	if err := h.Sender.Send(c); err != nil {
-		return fmt.Errorf("sender failed: %w", err)
+		return fmt.Errorf("%w: %w", ErrSend, err)
 	}
 	return nil
 }
