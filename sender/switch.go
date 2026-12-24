@@ -92,17 +92,24 @@ func (cond Match) check(metric *skogul.Metric) bool {
 func (sw *Switch) Send(c *skogul.Container) error {
 	newDefault := skogul.Container{}
 	newCond := make(map[skogul.Sender]*skogul.Container)
-	for _, metric := range c.Metrics {
+	// The last metric each sender got, counted from 1: two entries can
+	// match the same metric and name the same Next.
+	last := make(map[skogul.Sender]int)
+	for i, metric := range c.Metrics {
 		nMatch := 0
 		for _, mp := range sw.Map {
 			match := mp.check(metric)
 			if match {
+				nMatch++
+				if last[mp.Next.S] == i+1 {
+					continue
+				}
+				last[mp.Next.S] = i + 1
 				if newCond[mp.Next.S] == nil {
 					cont := skogul.Container{}
 					newCond[mp.Next.S] = &cont
 				}
 				newCond[mp.Next.S].Metrics = append(newCond[mp.Next.S].Metrics, metric)
-				nMatch++
 				continue
 			}
 		}
