@@ -85,3 +85,24 @@ func TestTimestampParse(t *testing.T) {
 		return
 	}
 }
+
+// A metric with a timestamp that can't be used must not cost the metrics
+// after it theirs.
+func TestTimestampBadValue(t *testing.T) {
+	want := time.Date(2026, 12, 24, 12, 0, 0, 0, time.UTC)
+	for name, bad := range map[string]interface{}{"not text": 5, "not a time": "junk"} {
+		c := skogul.Container{}
+		for _, v := range []interface{}{bad, want.Format(time.RFC3339), want.Format(time.RFC3339)} {
+			c.Metrics = append(c.Metrics, &skogul.Metric{Data: map[string]interface{}{"timestamp": v}})
+		}
+		ts := transformer.Timestamp{Source: []string{"timestamp"}}
+		if err := ts.Transform(&c); err != nil {
+			t.Errorf("%s: Transform() failed without Fail set: %v", name, err)
+		}
+		for i, m := range c.Metrics[1:] {
+			if m.Time == nil || !m.Time.Equal(want) {
+				t.Errorf("%s: metric %d after the bad one: wanted time %v, got %v", name, i+1, want, m.Time)
+			}
+		}
+	}
+}

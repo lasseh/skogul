@@ -86,7 +86,7 @@ func (config *Timestamp) Transform(c *skogul.Container) error {
 			// XXX: Added late, is there a use case where
 			// timestamp isn't a string but we still want to
 			// parse it? O_o
-			return nil
+			continue
 		}
 
 		time, err := time.Parse(config.parsedFormat, timestamp)
@@ -99,7 +99,7 @@ func (config *Timestamp) Transform(c *skogul.Container) error {
 				return err
 			}
 			// XXX: Added late, see above comment.
-			return nil
+			continue
 		}
 
 		c.Metrics[i].Time = &time
