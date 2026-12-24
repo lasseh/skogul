@@ -85,11 +85,7 @@ func (cast *Cast) Transform(c *skogul.Container) error {
 			}
 			if cast.DataTopJson != "" {
 				value := cast.DataTopJson
-				if c.Metrics[mi].Data[value] != nil {
-					tmp1, ok := c.Metrics[mi].Data[value].(string)
-					if !ok {
-						continue
-					}
+				if tmp1, ok := c.Metrics[mi].Data[value].(string); ok {
 					var lol map[string]interface{}
 					e := json.Unmarshal([]byte(tmp1), &lol)
 					if e != nil {
@@ -134,11 +130,7 @@ func (cast *Cast) Transform(c *skogul.Container) error {
 			}
 			if cast.MetadataTopJson != "" {
 				value := cast.MetadataTopJson
-				if c.Metrics[mi].Metadata[value] != nil {
-					tmp1, ok := c.Metrics[mi].Metadata[value].(string)
-					if !ok {
-						continue
-					}
+				if tmp1, ok := c.Metrics[mi].Metadata[value].(string); ok {
 					var lol map[string]interface{}
 					e := json.Unmarshal([]byte(tmp1), &lol)
 					if e != nil {
