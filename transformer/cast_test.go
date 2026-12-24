@@ -123,6 +123,29 @@ func TestCast(t *testing.T) {
 	}
 }
 
+// A DataTopJson or MetadataTopJson field that isn't text is left alone, and
+// must not take the rest of the metric's casts with it.
+func TestCast_topJsonNotText(t *testing.T) {
+	metric := skogul.Metric{
+		Metadata: map[string]interface{}{"top": 5, "n": "42"},
+		Data:     map[string]interface{}{"top": 5, "n": "42"},
+	}
+	c := skogul.Container{Metrics: []*skogul.Metric{&metric}}
+
+	for name, cast := range map[string]transformer.Cast{
+		"DataTopJson":     {DataTopJson: "top", DataInts: []string{"n"}, MetadataInts: []string{"n"}},
+		"MetadataTopJson": {MetadataTopJson: "top", DataInts: []string{"n"}, MetadataInts: []string{"n"}},
+	} {
+		metric.Data["n"], metric.Metadata["n"] = "42", "42"
+		if err := cast.Transform(&c); err != nil {
+			t.Errorf("%s: Cast() returned non-nil err: %v", name, err)
+		}
+		if metric.Data["n"] != 42 || metric.Metadata["n"] != 42 {
+			t.Errorf("%s: wanted the integer casts to be done, got data %#v and metadata %#v", name, metric.Data["n"], metric.Metadata["n"])
+		}
+	}
+}
+
 func TestCast_config(t *testing.T) {
 	testConfOk(t, `
 	{
