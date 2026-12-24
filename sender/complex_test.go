@@ -26,6 +26,8 @@ package sender_test
 import (
 	"fmt"
 	"math/rand"
+	"net/http"
+	"net/http/httptest"
 	"testing"
 	"time"
 
@@ -77,6 +79,20 @@ func TestHttp_stack(t *testing.T) {
 	err = hs2.Send(&skogul.Container{})
 	if err == nil {
 		t.Errorf("hs2.Send() with invalid container did not fail.")
+	}
+}
+
+// The response is the other end's to make up, so its Content-Length must
+// not decide how much memory we ask for.
+func TestHttp_hugeContentLength(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Length", "4611686018427387904")
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer srv.Close()
+	hs := sender.HTTP{URL: srv.URL}
+	if err := hs.Send(&validContainer); err != nil {
+		t.Errorf("hs.Send() failed on a 200 response with a huge Content-Length: %v", err)
 	}
 }
 
