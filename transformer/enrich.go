@@ -57,7 +57,8 @@ var eLog = skogul.Logger("transformer", "enrich")
 func (e *Enrich) Hash(m skogul.Metric) keyType {
 	ret := ""
 	for _, meta := range e.Keys {
-		ret = ret + fmt.Sprintf("%v", m.Metadata[meta])
+		// Quoted, so ("1", "23") and ("12", "3") are two keys, not one.
+		ret = ret + fmt.Sprintf("%q", fmt.Sprint(m.Metadata[meta]))
 	}
 	return keyType(ret)
 }

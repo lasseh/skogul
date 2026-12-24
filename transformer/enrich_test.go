@@ -43,6 +43,29 @@ func TestEnrich_config1(t *testing.T) {
 	}`)
 }
 
+// Two records whose key values run together to the same text are still
+// two records.
+func TestEnrich_keysRunTogether(t *testing.T) {
+	e := transformer.Enrich{Keys: []string{"key1", "key2"}}
+	keys := [][2]string{{"1", "23"}, {"12", "3"}}
+	db := skogul.Container{}
+	for _, k := range keys {
+		db.Metrics = append(db.Metrics, &skogul.Metric{
+			Metadata: map[string]interface{}{"key1": k[0], "key2": k[1]},
+			Data:     map[string]interface{}{"added": k[0] + " and " + k[1]},
+		})
+	}
+	e.Update(&db)
+
+	for _, k := range keys {
+		m := skogul.Metric{Metadata: map[string]interface{}{"key1": k[0], "key2": k[1]}}
+		if err := e.Transform(&skogul.Container{Metrics: []*skogul.Metric{&m}}); err != nil {
+			t.Errorf("Enrich returned non-nil err: %v", err)
+		}
+		checkM(t, &m, "added", k[0]+" and "+k[1])
+	}
+}
+
 func BenchmarkHash(b *testing.B) {
 	e := transformer.Enrich{}
 	e.Keys = []string{"key1", "key2"}
