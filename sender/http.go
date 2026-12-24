@@ -232,13 +232,6 @@ func (ht *HTTP) sendBytes(b []byte) error {
 		io.Copy(io.Discard, resp.Body)
 		resp.Body.Close()
 	}()
-	if resp.ContentLength > 0 {
-		tmp := make([]byte, resp.ContentLength)
-		if n, err := io.ReadFull(resp.Body, tmp); err != nil {
-			atomic.AddUint64(&ht.stats.Errors, 1)
-			return fmt.Errorf("failed to read HTTP response body, ContentLength said %d, got %d. Error: %w", resp.ContentLength, n, err)
-		}
-	}
 	if resp.StatusCode < 200 || resp.StatusCode > 299 {
 		httpResponseCodeStats := ht.stats.HttpResponseError[resp.StatusCode]
 		atomic.AddUint64(&httpResponseCodeStats, 1)
