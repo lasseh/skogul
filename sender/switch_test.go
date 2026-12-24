@@ -69,3 +69,29 @@ func TestSwitchErrors(t *testing.T) {
 		t.Errorf("one sender failing stopped another: a %d, b %d, default %d", a.sent, b.sent, def.sent)
 	}
 }
+
+type countSender struct {
+	metrics int
+}
+
+func (cs *countSender) Send(c *skogul.Container) error {
+	cs.metrics += len(c.Metrics)
+	return nil
+}
+
+// A metric that matches two entries with the same Next is sent there once.
+// The container holds the metric twice, and that is still two.
+func TestSwitchSameNextTwice(t *testing.T) {
+	next := &countSender{}
+	sw := sender.Switch{Map: []sender.Match{
+		{Conditions: []map[string]interface{}{{"router": "foo"}}, Next: &skogul.SenderRef{S: next}},
+		{Conditions: []map[string]interface{}{{"interface": "ae0"}}, Next: &skogul.SenderRef{S: next}},
+	}}
+	m := skogul.Metric{Metadata: map[string]interface{}{"router": "foo", "interface": "ae0"}}
+	if err := sw.Send(&skogul.Container{Metrics: []*skogul.Metric{&m, &m}}); err != nil {
+		t.Errorf("sw.Send() failed: %v", err)
+	}
+	if next.metrics != 2 {
+		t.Errorf("wanted the 2 metrics sent once each, the sender got %d", next.metrics)
+	}
+}
