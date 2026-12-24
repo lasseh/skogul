@@ -175,7 +175,7 @@ func (c *Container) Validate(IgnorePartialErrors bool) error {
 	if len(c.Metrics) <= 0 {
 		return fmt.Errorf("empty metrics[] data")
 	}
-	var err error
+	var err, lastErr error
 	ok := 0
 	ignored := 0
 	valids := make([]*Metric, 0)
@@ -185,7 +185,7 @@ func (c *Container) Validate(IgnorePartialErrors bool) error {
 			return err
 		}
 		if err != nil {
-			dataLog.WithError(err).Infof("Ignoring metric with failed validation. %s", m.Describe())
+			lastErr = err
 			ignored++
 			continue
 		}
@@ -198,13 +198,18 @@ func (c *Container) Validate(IgnorePartialErrors bool) error {
 	if ok == 0 {
 		return fmt.Errorf("after ignoring %d invalid metrics, there are 0 valid metrics left to send. Last error: %w", ignored, err)
 	}
+	if ignored > 0 {
+		// One line per container: a split packet can hold thousands of metrics.
+		dataLog.WithError(lastErr).Infof("Ignoring %d of %d metrics with failed validation. The error is that of the last one.", ignored, len(c.Metrics))
+	}
 	if IgnorePartialErrors {
 		c.Metrics = valids
 	}
 	return nil
 }
 
-// Describe tries to briefly describe a metric.
+// Describe tries to briefly describe a metric. Keys and values are cut at
+// 64 characters: they can be as large as the packet they came in.
 //
 // FIXME: In addition to only including the first X fields, it should
 // probably also look at raw size, as logging an entire telemetry packet is
@@ -223,7 +228,7 @@ func (m Metric) Describe() string {
 				break
 			}
 			i++
-			mfields = fmt.Sprintf("%s [%s=%v]", mfields, idx, v)
+			mfields = fmt.Sprintf("%s [%.64s=%.64s]", mfields, idx, fmt.Sprint(v))
 		}
 	}
 	if m.Data != nil {
@@ -234,7 +239,7 @@ func (m Metric) Describe() string {
 				break
 			}
 			i++
-			dfields = fmt.Sprintf("%s [%s=%v]", dfields, idx, v)
+			dfields = fmt.Sprintf("%s [%.64s=%.64s]", dfields, idx, fmt.Sprint(v))
 		}
 	}
 	tm := "<nil>"

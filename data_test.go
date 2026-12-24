@@ -28,11 +28,13 @@ import (
 	"encoding/json"
 	"fmt"
 	"log"
+	"os"
 	"regexp"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/sirupsen/logrus"
 	"github.com/telenornms/skogul"
 	"github.com/telenornms/skogul/parser"
 )
@@ -187,6 +189,43 @@ func TestValidate_partial(t *testing.T) {
 	}
 	if len(c.Metrics) != 2 {
 		t.Errorf("Validate() failed to return correct number of metrics. Expected 2, got %d.", len(c.Metrics))
+	}
+}
+
+// A packet that is split can become thousands of metrics, so the invalid
+// ones get one log line per container, not one each.
+func TestValidate_partialLogsOnce(t *testing.T) {
+	var buf bytes.Buffer
+	logrus.SetOutput(&buf)
+	defer logrus.SetOutput(os.Stderr)
+	now := time.Now()
+	bad := skogul.Metric{Time: &now}
+	ok := skogul.Metric{Time: &now, Data: map[string]interface{}{"cakes": 5}}
+	c := skogul.Container{Metrics: []*skogul.Metric{&bad, &bad, &bad, &ok}}
+	if err := c.Validate(true); err != nil {
+		t.Errorf("Validate() failed on a Container with partially OK data: %v", err)
+	}
+	got := buf.String()
+	if strings.Count(got, "\n") != 1 {
+		t.Errorf("Validate() expected 1 log line for 3 invalid metrics, got: %s", got)
+	}
+	if !strings.Contains(got, "3 of 4") || !strings.Contains(got, "missing data") {
+		t.Errorf("Validate() expected the log line to count the invalid metrics and give the error, got: %s", got)
+	}
+}
+
+// Keys and values can be as large as the packet they came in, and
+// Describe() ends up in errors and logs.
+func TestDescribe_long(t *testing.T) {
+	now := time.Now()
+	long := strings.Repeat("a", 60000)
+	m := skogul.Metric{
+		Time:     &now,
+		Metadata: map[string]interface{}{"systemId": long},
+		Data:     map[string]interface{}{long: long},
+	}
+	if got := len(m.Describe()); got >= 1000 {
+		t.Errorf("Describe() expected less than 1000 bytes for a metric with 60 kB values, got %d", got)
 	}
 }
 
